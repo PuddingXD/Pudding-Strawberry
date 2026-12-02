@@ -145,7 +145,20 @@ export function layoutTree(t: FamilyTree): FtLayout {
   const link = new Map<string, number>();   // 칸 id → 자녀로 내려가는 선의 x
 
   const place = (n: FtNode, x: number, d: number) => {
-    const w = wmap.get(n.id) ?? 0, ow = ownW(n), e = ext(n), cx = x + w / 2, ax = Math.round(cx + (e.lr - e.rr) / 2 - ow / 2), y = yOf(d);
+    const w = wmap.get(n.id) ?? 0, ow = ownW(n), e = ext(n), y = yOf(d);
+    const k = n.kids ?? [];
+    // 자녀를 먼저 놓고, 부모는 자녀들의 이음 지점(link) 한가운데에 맞춘다 → 외동은 정확히 일직선
+    let ax = Math.round(x + w / 2 + (e.lr - e.rr) / 2 - ow / 2);
+    if (k.length) {
+      const kw = k.reduce((s, c) => s + (wmap.get(c.id) ?? 0), 0) + FT_GAP * (k.length - 1);
+      let kx = x + (w - kw) / 2;
+      k.forEach(c => { place(c, kx, d + 1); kx += (wmap.get(c.id) ?? 0) + FT_GAP; });
+      const xs0 = k.map(c => link.get(c.id) ?? 0);
+      const mid = Math.round((Math.min(...xs0) + Math.max(...xs0)) / 2);
+      const want = n.b ? mid - (FT_W + FT_CG / 2) : mid - FT_W / 2;
+      const lo = Math.ceil(x + e.lr), hi = Math.floor(x + w - e.rr - ow);
+      ax = hi >= lo ? Math.min(hi, Math.max(lo, Math.round(want))) : Math.round(want);
+    }
     cards.push({ person: n.a, nodeId: n.id, x: ax, y });
     if (n.b) {
       cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y });
@@ -158,13 +171,9 @@ export function layoutTree(t: FamilyTree): FtLayout {
         ? { x1: sx + FT_W, y1: y + FT_H / 2, x2: ax, y2: y + FT_H / 2 }
         : { x1: ax + ow, y1: y + FT_H / 2, x2: sx, y2: y + FT_H / 2 });
     }
-    link.set(n.id, n.b ? ax + FT_W + FT_CG / 2 : ax + FT_W / 2);   // 정수 좌표 — 선·카드가 번지지 않게
-    const k = n.kids ?? [];
+    const lx = n.b ? ax + FT_W + FT_CG / 2 : ax + FT_W / 2;
+    link.set(n.id, lx);   // 정수 좌표 — 선·카드가 번지지 않게
     if (k.length) {
-      const kw = k.reduce((s, c) => s + (wmap.get(c.id) ?? 0), 0) + FT_GAP * (k.length - 1);
-      let kx = x + (w - kw) / 2;
-      k.forEach(c => { place(c, kx, d + 1); kx += (wmap.get(c.id) ?? 0) + FT_GAP; });
-      const lx = link.get(n.id) ?? cx;
       const bus = up ? y - FT_VG / 2 : y + FT_H + FT_VG / 2;
       const from = n.b ? y + FT_H / 2 : up ? y : y + FT_H;
       const cy = yOf(d + 1);
