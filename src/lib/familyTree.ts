@@ -12,7 +12,7 @@ export interface FtPerson {
   age?: string;        // "42세", "30세(36년 전 사망)" 처럼 표기 그대로
   img?: string;        // 이미지 파일 참조(blobStore)
   color: string;       // 굵은 테두리 색
-  thin?: boolean;      // true면 굵은 테두리 대신 얇은 선 테두리
+  thin?: boolean;      // 기본(없음/true)은 얇은 선 테두리 — false면 굵은 색 테두리
   thinColor?: string;  // 얇은 테두리 색 (기본 어두운 회색)
   note?: string;       // 주석 — 마우스를 올리면 말풍선
   hl?: boolean;        // 이름칸 배경 강조

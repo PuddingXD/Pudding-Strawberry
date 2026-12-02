@@ -97,14 +97,14 @@ export function FamilyTreeView({ tree, selectedId, onSelect }: {
         ) : (
           <div className="ft-stage" style={{ width: stageW, height: ch * scale + PAD }}>
             <div className="ft-canvas" style={{ left, top: 0, width: lay.w, height: ch, transform: `scale(${scale})` }}>
-              {/* 선은 3px 막대로 — 끝을 반 칸씩 겹쳐 모서리가 이어지고, 끝 모양·번짐이 없다 */}
+              {/* 선은 2px 막대로 — 끝을 1px씩 겹쳐 모서리가 이어지고, 끝 모양·번짐이 없다 */}
               <svg className="ft-lines" width={lay.w} height={ch} shapeRendering="crispEdges">
                 {lay.lines.map((l, i) => {
                   const x1 = Math.round(Math.min(l.x1, l.x2)), x2 = Math.round(Math.max(l.x1, l.x2));
                   const y1 = Math.round(Math.min(l.y1, l.y2)) + TOP, y2 = Math.round(Math.max(l.y1, l.y2)) + TOP;
                   return x1 === x2
-                    ? <rect key={i} x={x1 - 1} y={y1} width={3} height={y2 - y1} />
-                    : <rect key={i} x={x1 - 1} y={y1 - 1} width={x2 - x1 + 3} height={3} />;
+                    ? <rect key={i} x={x1 - 1} y={y1} width={2} height={y2 - y1} />
+                    : <rect key={i} x={x1 - 1} y={y1 - 1} width={x2 - x1 + 2} height={2} />;
                 })}
               </svg>
               {lay.cards.map(c => {
@@ -112,7 +112,7 @@ export function FamilyTreeView({ tree, selectedId, onSelect }: {
                 return (
                   <div key={p.id}
                     className={`ft-card${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
-                    style={{ ['--c' as string]: p.thin ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin ? '1px' : '3px', left: c.x, top: c.y + TOP, height: FT_H }}
+                    style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: FT_H }}
                     onMouseEnter={e => { if (canHover) showTip(e, p); }}
                     onMouseLeave={() => setTip(t => (t?.id === p.id ? null : t))}
                     onClick={e => {
@@ -236,8 +236,9 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
               )}
             </div>
             <div>
-              <KCheck label="굵은 테두리" checked={!person.thin} onChange={v => patch({ thin: !v })} />
-              {!person.thin ? (
+              {/* 기본은 얇은 선 테두리 — 체크하면 굵은 색 테두리 */}
+              <KCheck label="굵은 테두리" checked={person.thin === false} onChange={v => patch({ thin: !v })} />
+              {person.thin === false ? (
                 <div className="ft-colors">
                   {FT_COLORS.map(c => <button key={c} type="button" className={`ft-sw${person.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => patch({ color: c })} />)}
                   <ColorField value={person.color} onChange={v => patch({ color: v })} />
@@ -245,7 +246,7 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
               ) : (
                 <>
                   <div className="ft-colors"><ColorField value={person.thinColor ?? FT_THIN} onChange={v => patch({ thinColor: v })} /></div>
-                  <p className="hint" style={{ margin: '4px 0 0' }}>끄면 얇은 선 테두리 · 위 색으로 조절</p>
+                  <p className="hint" style={{ margin: '4px 0 0' }}>얇은 선 테두리 · 위 색으로 조절 (굵은 테두리는 체크)</p>
                 </>
               )}
             </div>
