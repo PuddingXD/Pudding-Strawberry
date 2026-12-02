@@ -12,7 +12,7 @@ import { ColorField } from '@/components/ui/ColorField';
 import { useConfirmDelete } from '@/components/ui/Modal';
 import {
   FamilyTree, FtPerson, FT_COLORS, FT_HL, FT_H, layoutTree, textOn, newNode, newPerson, findPerson,
-  patchPerson, addSpouse, addChild, addSibling, removePerson, moveNode, countKids, emptyTree, FT_THIN,
+  patchPerson, addSpouse, addChild, addSibling, addSide, setSideAt, removePerson, moveNode, countKids, emptyTree, FT_THIN,
 } from '@/lib/familyTree';
 
 const PAD = 24;   // 좌우 여백 (px, 화면 기준)
@@ -146,7 +146,8 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
   latest.current = tree;
 
   const found = sel ? findPerson(tree.roots, sel) : null;
-  const person = found ? (found.slot === 'a' ? found.node.a : found.node.b ?? null) : null;
+  const person = found ? (found.slot === 'a' ? found.node.a : found.slot === 'b' ? found.node.b ?? null : found.node.side?.p ?? null) : null;
+  const isSide = found?.slot === 's';   // 옆 자녀 — 말단이라 배우자·자녀·형제를 붙일 수 없다
   const set = (p: Partial<FamilyTree>) => onChange({ ...tree, ...p });
   const patch = (p: Partial<FtPerson>) => { if (person) onChange({ ...tree, roots: patchPerson(tree.roots, person.id, p) }); };
 
@@ -154,16 +155,22 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
   // 배우자·자녀·형제를 붙여도 선택은 지금 인물에 그대로 둔다 (여러 명을 이어서 붙일 수 있게)
   const addSp = () => { if (!found || found.node.b) return; onChange({ ...tree, roots: addSpouse(tree.roots, found.node.id, newPerson('배우자')) }); };
   const addKid = () => { if (!found) return; onChange({ ...tree, roots: addChild(tree.roots, found.node.id, newNode('자녀')) }); };
+  const addSideKid = (at: 'left' | 'right') => { if (!found || found.node.side) return; onChange({ ...tree, roots: addSide(tree.roots, found.node.id, newPerson('자녀'), at) }); };
   const addSib = () => { if (!found) return; onChange({ ...tree, roots: addSibling(tree.roots, found.node.id, newNode('형제')) }); };
-  const move = (d: -1 | 1) => { if (found) onChange({ ...tree, roots: moveNode(tree.roots, found.node.id, d) }); };
+  // 옆 자녀를 고른 상태에서는 ◀ ▶가 왼쪽/오른쪽 위치 전환, 아니면 같은 줄에서 순서 이동
+  const move = (d: -1 | 1) => {
+    if (!found) return;
+    if (isSide) onChange({ ...tree, roots: setSideAt(tree.roots, found.node.id, d < 0 ? 'left' : 'right') });
+    else onChange({ ...tree, roots: moveNode(tree.roots, found.node.id, d) });
+  };
   const remove = () => {
     if (!found || !person) return;
-    const goesWithKids = !found.node.b && (found.node.kids?.length ?? 0) > 0;
+    const goesWithKids = found.slot !== 's' && !found.node.b && ((found.node.kids?.length ?? 0) > 0 || !!found.node.side);
     const pid = person.id;
     del.ask(`「${person.name || '이름 없음'}」을(를) 삭제하시겠습니까?`, () => {
       onChange({ ...latest.current, roots: removePerson(latest.current.roots, pid) });
       setSel(null);
-    }, goesWithKids ? `이 사람 아래의 자녀 ${countKids(found.node)}명도 함께 삭제됩니다.` : undefined);
+    }, goesWithKids ? `이 사람에게 이어진 자녀 ${countKids(found.node) + (found.node.side ? 1 : 0)}명도 함께 삭제됩니다.` : undefined);
   };
   const onFile = async (f?: File) => {
     if (!f || !person || !f.type.startsWith('image/')) return;
@@ -209,13 +216,20 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
         ) : (
           <>
             <div className="ft-struct">
-              <button type="button" className="btn btn-ghost" disabled={!!found?.node.b} onClick={addSp}>＋ 배우자</button>
-              <button type="button" className="btn btn-ghost" onClick={addKid}>＋ 자녀</button>
-              <button type="button" className="btn btn-ghost" onClick={addSib}>＋ 형제</button>
-              <button type="button" className="btn btn-ghost" data-tip="같은 줄에서 앞으로" onClick={() => move(-1)}>◀</button>
-              <button type="button" className="btn btn-ghost" data-tip="같은 줄에서 뒤로" onClick={() => move(1)}>▶</button>
+              <button type="button" className="btn btn-ghost" disabled={isSide || !!found?.node.b} onClick={addSp}>＋ 배우자</button>
+              <button type="button" className="btn btn-ghost" disabled={isSide} onClick={addKid}>＋ 자녀</button>
+              <button type="button" className="btn btn-ghost" disabled={isSide} onClick={addSib}>＋ 형제</button>
+              <button type="button" className="btn btn-ghost" data-tip={isSide ? '왼쪽 옆으로' : '같은 줄에서 앞으로'} onClick={() => move(-1)}>◀</button>
+              <button type="button" className="btn btn-ghost" data-tip={isSide ? '오른쪽 옆으로' : '같은 줄에서 뒤로'} onClick={() => move(1)}>▶</button>
               <button type="button" className="btn btn-ghost" onClick={remove}>삭제</button>
             </div>
+            {!isSide && (
+              <div className="ft-struct">
+                <span className="k-label" style={{ margin: 0, alignSelf: 'center' }}>옆 자녀(같은 줄)</span>
+                <button type="button" className="btn btn-ghost" disabled={!!found?.node.side} onClick={() => addSideKid('left')}>◀ 왼쪽</button>
+                <button type="button" className="btn btn-ghost" disabled={!!found?.node.side} onClick={() => addSideKid('right')}>오른쪽 ▶</button>
+              </div>
+            )}
             <div className="ft-imgrow">
               <PersonThumb img={person.img} />
               <label className="btn btn-ghost" style={{ cursor: 'var(--cur-pointer,pointer)' }}>
