@@ -10,7 +10,7 @@ import { useTheme } from '@/lib/ThemeProvider';
 import { useFonts } from '@/lib/fontStore';
 import { PageTitle } from '@/components/ui/PageText';
 import { DocReader, DocPatch } from '@/components/ui/DocReader';
-import type { DocItem } from '@/lib/docs';
+import { DocItemT, RelDocT, TREE_MARK, emptyTree, hasPeople } from '@/lib/familyTree';
 
 function RelReadInner() {
   const { id } = useParams<{ id: string }>();
@@ -21,10 +21,10 @@ function RelReadInner() {
   const { familyOf } = useFonts();
   const rel = findByKey(rels, id);
   const [justAdded, setJustAdded] = useState<string | undefined>(undefined);   // 방금 추가한 문서 — 열리면 바로 수정 모드
-  const docs = useMemo<DocItem[]>(() => (rel?.docs ?? [])
+  const docs = useMemo<DocItemT[]>(() => ((rel?.docs ?? []) as RelDocT[])
     .filter(d => !isLinkDoc(d))   // 새창 링크 문서는 읽기 화면에 없다
-    .filter(d => isAdmin || (d.html.trim() && d.html.trim() !== '<p></p>'))   // 비어 있는 문서는 관리자에게만 보인다(새로 추가하면 바로 채울 수 있게)
-    .map(d => ({ id: d.id, icon: d.icon, title: d.title, subtitle: d.subtitle, html: d.html, size: d.size })), [rel, isAdmin]);
+    .filter(d => isAdmin || (d.kind === 'tree' ? hasPeople(d.tree) : d.html.trim() && d.html.trim() !== '<p></p>'))   // 비어 있는 문서는 관리자에게만 보인다(새로 추가하면 바로 채울 수 있게)
+    .map(d => ({ id: d.id, icon: d.icon, title: d.title, subtitle: d.subtitle, html: d.html, size: d.size, kind: d.kind, tree: d.tree })), [rel, isAdmin]);
 
   // 자관 페이지와 같은 테마 — 별도 테마컬러·페이지 배경을 쓰는 자관이면 읽기 화면도 똑같이 (원본 기준)
   const { setPageTheme, setPageBg } = useTheme();
@@ -53,9 +53,19 @@ function RelReadInner() {
     setJustAdded(did);
     router.replace(`/rels/${rel.id}/read?doc=${did}`, { scroll: false });
   };
+  // 가계도 문서 — 자관 페이지의 「내용 있음」 판정이 html만 보므로 표식을 html에 둔다. 데이터는 tree에 실린다
+  const addTree = () => {
+    const did = newId();
+    const nd = { id: did, icon: '❦', title: '가계도', html: '', kind: 'tree', tree: emptyTree() } as RelDocT;
+    setRels(rels.map(x => (x.id === rel.id ? { ...x, docs: [...(x.docs ?? []), nd] } : x)));
+    setJustAdded(did);
+    router.replace(`/rels/${rel.id}/read?doc=${did}`, { scroll: false });
+  };
   const saveDoc = (did: string, p: DocPatch) =>
     setRels(rels.map(x => (x.id === rel.id
-      ? { ...x, docs: (x.docs ?? []).map(d => (d.id === did ? { ...d, title: p.title, subtitle: p.subtitle || undefined, html: p.html, size: p.size } : d)) }
+      ? { ...x, docs: (x.docs ?? []).map(d => (d.id === did
+        ? (p.tree ? { ...d, title: p.title, icon: p.icon || d.icon, tree: p.tree, html: hasPeople(p.tree) ? TREE_MARK : '' } : { ...d, title: p.title, subtitle: p.subtitle || undefined, html: p.html, size: p.size }) as RelDocT
+        : d)) }
       : x)));
   const deleteDoc = (did: string) =>
     setRels(rels.map(x => (x.id === rel.id ? { ...x, docs: (x.docs ?? []).filter(d => d.id !== did) } : x)));
@@ -71,8 +81,9 @@ function RelReadInner() {
       return { ...x, docs: next };
     }));
   const active = params.get('doc') ?? docs[0]?.id ?? '';
+  const wide = docs.find(d => d.id === active)?.kind === 'tree';   // 가계도는 가로로 길어지므로 페이지 폭을 넓게
   return (
-    <section className="page">
+    <section className={`page${wide ? ' page-sheet' : ''}`}>
       <div className="page-head">
         <PageTitle href={back}>{rel.name}</PageTitle>
         <p>{rel.catchphrase}</p>
@@ -80,7 +91,7 @@ function RelReadInner() {
           <NavLink className="btn btn-dark" href={back}>‹ 자관으로</NavLink>
         </div>
       </div>
-      <DocReader docs={docs} activeId={active} bodyFont={familyOf(rel.bodyFontId)} canEdit={isAdmin} onSave={saveDoc} onDelete={deleteDoc} deleteNote="자관 페이지의 문서 아이콘도 함께 사라집니다." onReorder={reorderDocs} onAdd={addDoc} startEditId={justAdded} onStartedEdit={() => setJustAdded(undefined)}
+      <DocReader docs={docs} activeId={active} bodyFont={familyOf(rel.bodyFontId)} canEdit={isAdmin} onSave={saveDoc} onDelete={deleteDoc} deleteNote="자관 페이지의 문서 아이콘도 함께 사라집니다." onReorder={reorderDocs} onAdd={addDoc} onAddTree={addTree} startEditId={justAdded} onStartedEdit={() => setJustAdded(undefined)}
         onPick={did => router.replace(`/rels/${rel.id}/read?doc=${did}`, { scroll: false })} />
     </section>
   );

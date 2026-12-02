@@ -1,0 +1,155 @@
+// 가계도 — 자관 문서 탭에 들어가는 한 종류의 문서 (kind: 'tree')
+//  · 인물(FtPerson) 한두 명이 한 칸(FtNode: 단독 / 부부)을 이루고, 칸 아래에 자녀 칸(kids)이 달린다
+//  · 뻗는 방향은 두 가지 — 'down'(조상이 위, 자손이 아래로) / 'up'(조상이 아래, 자손이 위로)
+//  · 데이터는 자관 문서(RelDoc)에 그대로 실려 저장된다 (RelDoc 타입을 건드리지 않도록 TreeFields를 덧붙여 쓴다)
+import { newId } from '@/lib/postStore';
+import type { DocItem } from '@/lib/docs';
+import type { RelDoc } from '@/lib/charStore';
+
+export interface FtPerson {
+  id: string;
+  name: string;
+  age?: string;        // "42세", "30세(36년 전 사망)" 처럼 표기 그대로
+  img?: string;        // 이미지 파일 참조(blobStore)
+  color: string;       // 테두리 색
+  note?: string;       // 주석 — 마우스를 올리면 말풍선
+  hl?: boolean;        // 이름칸 배경 강조
+  hlColor?: string;
+}
+export interface FtNode { id: string; a: FtPerson; b?: FtPerson; kids?: FtNode[] }
+export interface FamilyTree {
+  title: string;
+  titleFont?: string;   // 폰트 라이브러리의 폰트 id
+  titleSize?: number;   // px
+  tb?: boolean; ti?: boolean; tu?: boolean; ts?: boolean;   // 볼드 · 이탤릭 · 밑줄 · 취소선
+  dir: 'down' | 'up';
+  roots: FtNode[];
+}
+
+/** 문서에 덧붙는 가계도 필드 */
+export interface TreeFields { kind?: 'doc' | 'tree'; tree?: FamilyTree }
+export type RelDocT = RelDoc & TreeFields;
+export type DocItemT = DocItem & TreeFields;
+
+/** 자관 페이지·읽기 화면의 「내용 있음」 판정이 html만 보기 때문에, 가계도 문서는 이 표식을 html에 둔다 (화면에는 쓰이지 않는다) */
+export const TREE_MARK = '<p>가계도</p>';
+
+export const FT_COLORS = ['#1f5fd1', '#b3202a', '#f2b800', '#1d5a6b', '#2f5a24', '#7b4ab0', '#444444'];
+export const FT_HL = ['#b9a5dd', '#9fc5c8', '#444444', '#cccccc', '#f4b6c8'];
+
+export const emptyTree = (): FamilyTree => ({ title: '', titleSize: 44, dir: 'down', roots: [] });
+export const newPerson = (name = '새 인물'): FtPerson => ({ id: newId(), name, color: FT_COLORS[0] });
+export const newNode = (name?: string): FtNode => ({ id: newId(), a: newPerson(name) });
+export const hasPeople = (t?: FamilyTree) => !!t && t.roots.length > 0;
+
+/** 이름칸 배경 위 글자색 — 어두운 배경이면 흰 글씨 */
+export function textOn(bg: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(bg.trim());
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#222' : '#fff';
+}
+
+/* ---------- 편집 (불변 갱신) ---------- */
+/** 모든 칸에 fn을 적용 — null을 돌려주면 그 칸(과 자녀)이 사라진다 */
+export function mapNodes(nodes: FtNode[], fn: (n: FtNode) => FtNode | null): FtNode[] {
+  const out: FtNode[] = [];
+  for (const n of nodes) {
+    const r = fn(n);
+    if (!r) continue;
+    out.push(r.kids ? { ...r, kids: mapNodes(r.kids, fn) } : r);
+  }
+  return out;
+}
+export function findPerson(nodes: FtNode[], pid: string): { node: FtNode; slot: 'a' | 'b' } | null {
+  for (const n of nodes) {
+    if (n.a.id === pid) return { node: n, slot: 'a' };
+    if (n.b?.id === pid) return { node: n, slot: 'b' };
+    const r = n.kids ? findPerson(n.kids, pid) : null;
+    if (r) return r;
+  }
+  return null;
+}
+export const countKids = (n: FtNode): number => (n.kids ?? []).reduce((s, k) => s + 1 + (k.b ? 1 : 0) + countKids(k), 0);
+
+export const patchPerson = (roots: FtNode[], pid: string, p: Partial<FtPerson>) =>
+  mapNodes(roots, n => (n.a.id === pid ? { ...n, a: { ...n.a, ...p } } : n.b?.id === pid ? { ...n, b: { ...n.b, ...p } } : n));
+export const addSpouse = (roots: FtNode[], nodeId: string, p: FtPerson) =>
+  mapNodes(roots, n => (n.id === nodeId && !n.b ? { ...n, b: p } : n));
+export const addChild = (roots: FtNode[], nodeId: string, kid: FtNode) =>
+  mapNodes(roots, n => (n.id === nodeId ? { ...n, kids: [...(n.kids ?? []), kid] } : n));
+/** 부부 중 한 명을 지우면 남은 한 명이 그 자리를 잇고, 혼자였으면 그 칸(과 자녀 전체)이 사라진다 */
+export const removePerson = (roots: FtNode[], pid: string) =>
+  mapNodes(roots, n => {
+    if (n.b?.id === pid) return { ...n, b: undefined };
+    if (n.a.id === pid) return n.b ? { ...n, a: n.b, b: undefined } : null;
+    return n;
+  });
+export function moveNode(nodes: FtNode[], nodeId: string, d: -1 | 1): FtNode[] {
+  const i = nodes.findIndex(n => n.id === nodeId);
+  if (i >= 0) {
+    const j = i + d;
+    if (j < 0 || j >= nodes.length) return nodes;
+    const c = [...nodes]; [c[i], c[j]] = [c[j], c[i]];
+    return c;
+  }
+  return nodes.map(n => (n.kids ? { ...n, kids: moveNode(n.kids, nodeId, d) } : n));
+}
+
+/* ---------- 배치 ---------- */
+export const FT_W = 112, FT_H = 146, FT_CG = 18, FT_GAP = 22, FT_ROOT_GAP = 48, FT_VG = 78;
+export interface FtCard { person: FtPerson; nodeId: string; x: number; y: number }
+export interface FtLine { x1: number; y1: number; x2: number; y2: number }
+export interface FtLayout { w: number; h: number; cards: FtCard[]; lines: FtLine[] }
+
+export function layoutTree(t: FamilyTree): FtLayout {
+  const wmap = new Map<string, number>();
+  const ownW = (n: FtNode) => (n.b ? FT_W * 2 + FT_CG : FT_W);
+  const measure = (n: FtNode): number => {
+    const k = n.kids ?? [];
+    const kw = k.length ? k.reduce((s, c) => s + measure(c), 0) + FT_GAP * (k.length - 1) : 0;
+    const w = Math.max(ownW(n), kw);
+    wmap.set(n.id, w);
+    return w;
+  };
+  let maxD = 0;
+  const depthOf = (n: FtNode, d: number): void => { maxD = Math.max(maxD, d); (n.kids ?? []).forEach(c => depthOf(c, d + 1)); };
+  t.roots.forEach(r => { measure(r); depthOf(r, 0); });
+  const totalW = t.roots.length ? t.roots.reduce((s, r) => s + (wmap.get(r.id) ?? 0), 0) + FT_ROOT_GAP * (t.roots.length - 1) : 0;
+  const totalH = t.roots.length ? (maxD + 1) * FT_H + maxD * FT_VG : 0;
+  const up = t.dir === 'up';
+  const yOf = (d: number) => (up ? maxD - d : d) * (FT_H + FT_VG);
+  const cards: FtCard[] = [], lines: FtLine[] = [];
+  const link = new Map<string, number>();   // 칸 id → 자녀로 내려가는 선의 x
+
+  const place = (n: FtNode, x: number, d: number) => {
+    const w = wmap.get(n.id) ?? 0, ow = ownW(n), cx = x + w / 2, ax = cx - ow / 2, y = yOf(d);
+    cards.push({ person: n.a, nodeId: n.id, x: ax, y });
+    if (n.b) {
+      cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y });
+      lines.push({ x1: ax + FT_W, y1: y + FT_H / 2, x2: ax + FT_W + FT_CG, y2: y + FT_H / 2 });
+    }
+    link.set(n.id, n.b ? ax + FT_W + FT_CG / 2 : cx);
+    const k = n.kids ?? [];
+    if (k.length) {
+      const kw = k.reduce((s, c) => s + (wmap.get(c.id) ?? 0), 0) + FT_GAP * (k.length - 1);
+      let kx = x + (w - kw) / 2;
+      k.forEach(c => { place(c, kx, d + 1); kx += (wmap.get(c.id) ?? 0) + FT_GAP; });
+      const lx = link.get(n.id) ?? cx;
+      const bus = up ? y - FT_VG / 2 : y + FT_H + FT_VG / 2;
+      const from = n.b ? y + FT_H / 2 : up ? y : y + FT_H;
+      const cy = yOf(d + 1);
+      const xs = k.map(c => link.get(c.id) ?? 0);
+      lines.push({ x1: lx, y1: from, x2: lx, y2: bus });
+      lines.push({ x1: Math.min(lx, ...xs), y1: bus, x2: Math.max(lx, ...xs), y2: bus });
+      k.forEach((c, i) => {
+        const near = c.b ? cy + FT_H / 2 : up ? cy + FT_H : cy;   // 부부 칸은 두 사람 사이 이음선까지
+        lines.push({ x1: xs[i], y1: bus, x2: xs[i], y2: near });
+      });
+    }
+  };
+  let rx = 0;
+  t.roots.forEach(r => { place(r, rx, 0); rx += (wmap.get(r.id) ?? 0) + FT_ROOT_GAP; });
+  return { w: totalW, h: totalH, cards, lines };
+}

@@ -1,0 +1,251 @@
+'use client';
+// 가계도 — 읽기(FamilyTreeView)와 편집(FamilyTreeEditor).
+//  · 읽기: 제목 + 가계도만. 폭이 넘치면 화면에 맞춰 줄여 보여 주고, 축소/확대/맞춤 · 좌우 스크롤로 본다
+//  · 편집: 제목(폰트·크기·B/I/U/S) · 방향 · 인물 추가/배우자/자녀/순서/삭제 · 인물별 이미지·이름·나이·이름칸 강조·테두리 색·주석
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import './FamilyTree.css';
+import { useFonts } from '@/lib/fontStore';
+import { useBlobUrl, putBlob } from '@/lib/blobStore';
+import { KInput, KCheck, KStep, KSelect, KTextarea } from '@/components/ui/Kit';
+import { ColorField } from '@/components/ui/ColorField';
+import { useConfirmDelete } from '@/components/ui/Modal';
+import {
+  FamilyTree, FtPerson, FT_COLORS, FT_HL, FT_H, layoutTree, textOn, newNode, newPerson, findPerson,
+  patchPerson, addSpouse, addChild, removePerson, moveNode, countKids, emptyTree,
+} from '@/lib/familyTree';
+
+const PAD = 24;   // 좌우 여백 (px, 화면 기준)
+const TOP = 12;   // 첫 줄 위 여백 (캔버스 기준)
+
+function PersonImg({ img }: { img?: string }) {
+  const url = useBlobUrl(img);
+  return <div className="im">{url && <img src={url} alt="" draggable={false} />}</div>;
+}
+
+/** 가계도 이름 — 최상단 가운데 */
+export function FtTitle({ tree }: { tree: FamilyTree }) {
+  const { familyOf } = useFonts();
+  if (!tree.title.trim()) return null;
+  const deco = [tree.tu && 'underline', tree.ts && 'line-through'].filter(Boolean).join(' ');
+  return (
+    <h2 className="ft-title" style={{
+      fontFamily: tree.titleFont ? familyOf(tree.titleFont) : 'var(--serif)',
+      fontSize: tree.titleSize ?? 44,
+      fontWeight: tree.tb ? 700 : 400,
+      fontStyle: tree.ti ? 'italic' : 'normal',
+      textDecoration: deco || 'none',
+    }}>{tree.title}</h2>
+  );
+}
+
+export function FamilyTreeView({ tree, selectedId, onSelect }: {
+  tree: FamilyTree;
+  selectedId?: string | null;
+  onSelect?: (pid: string) => void;   // 있으면 편집용 — 카드를 누르면 선택
+}) {
+  const lay = useMemo(() => layoutTree(tree), [tree]);
+  const vpRef = useRef<HTMLDivElement>(null);
+  const [cw, setCw] = useState(0);
+  const [zoom, setZoom] = useState<number | null>(null);   // null = 자동 맞춤
+  const [tip, setTip] = useState<{ id: string; note: string; x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const el = vpRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCw(el.clientWidth));
+    ro.observe(el);
+    setCw(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!tip) return;
+    const off = () => setTip(null);
+    window.addEventListener('scroll', off, true);
+    return () => window.removeEventListener('scroll', off, true);
+  }, [tip]);
+
+  const fit = lay.w ? (cw - PAD * 2) / lay.w : 1;
+  // 좁은 화면(모바일)은 전체를 욱여넣으면 글씨가 안 읽히므로 60%에서 멈추고 좌우로 밀어 보게 한다
+  const auto = cw && cw < 640 ? Math.max(0.6, Math.min(1, fit)) : Math.min(1, fit);
+  const scale = Math.min(1.6, Math.max(0.2, zoom ?? (cw ? auto : 1)));
+  const stageW = Math.max(cw, lay.w * scale + PAD * 2);
+  const left = Math.max(PAD, (stageW - lay.w * scale) / 2);
+  const ch = lay.h + TOP * 2;
+  const canHover = typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches;
+
+  const showTip = (e: React.SyntheticEvent<HTMLElement>, p: FtPerson) => {
+    if (!p.note?.trim()) { setTip(null); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip({ id: p.id, note: p.note, x: r.left + r.width / 2, y: r.top });
+  };
+  const tipLeft = tip && typeof window !== 'undefined' ? Math.min(Math.max(tip.x, 108), window.innerWidth - 108) : 0;
+
+  return (
+    <div className="ft-view">
+      <FtTitle tree={tree} />
+      {lay.w > 0 && (
+        <div className="ft-zoom">
+          <button type="button" onClick={() => setZoom(Math.max(0.2, scale - 0.1))} aria-label="축소">－</button>
+          <button type="button" onClick={() => setZoom(null)}>맞춤</button>
+          <button type="button" onClick={() => setZoom(Math.min(1.6, scale + 0.1))} aria-label="확대">＋</button>
+        </div>
+      )}
+      <div className="ft-vp" ref={vpRef}>
+        {lay.w === 0 ? (
+          <div className="ft-empty">{onSelect ? '위의 「＋ 인물 추가」로 가계도를 시작하세요' : '가계도가 비어 있습니다'}</div>
+        ) : (
+          <div className="ft-stage" style={{ width: stageW, height: ch * scale + PAD }}>
+            <div className="ft-canvas" style={{ left, top: 0, width: lay.w, height: ch, transform: `scale(${scale})` }}>
+              <svg className="ft-lines" width={lay.w} height={ch}>
+                {lay.lines.map((l, i) => <line key={i} x1={l.x1} y1={l.y1 + TOP} x2={l.x2} y2={l.y2 + TOP} />)}
+              </svg>
+              {lay.cards.map(c => {
+                const p = c.person;
+                return (
+                  <div key={p.id}
+                    className={`ft-card${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
+                    style={{ ['--c' as string]: p.color, left: c.x, top: c.y + TOP, height: FT_H }}
+                    onMouseEnter={e => { if (canHover) showTip(e, p); }}
+                    onMouseLeave={() => setTip(t => (t?.id === p.id ? null : t))}
+                    onClick={e => {
+                      onSelect?.(p.id);
+                      if (!canHover) { if (tip?.id === p.id) setTip(null); else showTip(e, p); }
+                    }}>
+                    <PersonImg img={p.img} />
+                    <div className="nm" style={p.hl ? { background: p.hlColor ?? FT_HL[0], color: textOn(p.hlColor ?? FT_HL[0]) } : undefined}>{p.name}</div>
+                    <div className="ag">{p.age}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+      {tip && typeof document !== 'undefined' && createPortal(
+        <div className="ft-tip" style={{ left: tipLeft, top: tip.y, ['--dx' as string]: `${tip.x - tipLeft}px` }}>{tip.note}</div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/* ---------- 편집 ---------- */
+export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChange: (t: FamilyTree) => void }) {
+  const { fonts, familyOf } = useFonts();
+  const del = useConfirmDelete();
+  const [sel, setSel] = useState<string | null>(null);
+  const latest = useRef(tree);
+  latest.current = tree;
+
+  const found = sel ? findPerson(tree.roots, sel) : null;
+  const person = found ? (found.slot === 'a' ? found.node.a : found.node.b ?? null) : null;
+  const set = (p: Partial<FamilyTree>) => onChange({ ...tree, ...p });
+  const patch = (p: Partial<FtPerson>) => { if (person) onChange({ ...tree, roots: patchPerson(tree.roots, person.id, p) }); };
+
+  const addRoot = () => { const n = newNode('새 인물'); onChange({ ...tree, roots: [...tree.roots, n] }); setSel(n.a.id); };
+  const addSp = () => { if (!found || found.node.b) return; const p = newPerson('배우자'); onChange({ ...tree, roots: addSpouse(tree.roots, found.node.id, p) }); setSel(p.id); };
+  const addKid = () => { if (!found) return; const k = newNode('자녀'); onChange({ ...tree, roots: addChild(tree.roots, found.node.id, k) }); setSel(k.a.id); };
+  const move = (d: -1 | 1) => { if (found) onChange({ ...tree, roots: moveNode(tree.roots, found.node.id, d) }); };
+  const remove = () => {
+    if (!found || !person) return;
+    const goesWithKids = !found.node.b && (found.node.kids?.length ?? 0) > 0;
+    const pid = person.id;
+    del.ask(`「${person.name || '이름 없음'}」을(를) 삭제하시겠습니까?`, () => {
+      onChange({ ...latest.current, roots: removePerson(latest.current.roots, pid) });
+      setSel(null);
+    }, goesWithKids ? `이 사람 아래의 자녀 ${countKids(found.node)}명도 함께 삭제됩니다.` : undefined);
+  };
+  const onFile = async (f?: File) => {
+    if (!f || !person || !f.type.startsWith('image/')) return;
+    const pid = person.id;
+    const ref = await putBlob(f);
+    onChange({ ...latest.current, roots: patchPerson(latest.current.roots, pid, { img: ref }) });
+  };
+
+  const fmt = (k: 'tb' | 'ti' | 'tu' | 'ts', label: React.ReactNode, tip: string, style?: React.CSSProperties) => (
+    <button type="button" className={`ft-fmt${tree[k] ? ' on' : ''}`} data-tip={tip} style={style} onClick={() => set({ [k]: !tree[k] } as Partial<FamilyTree>)}>{label}</button>
+  );
+
+  return (
+    <div className="ft-ed">
+      <div className="ft-ed-main">
+        <div className="ft-ed-bar">
+          <KInput placeholder="가계도 이름 (가계도 맨 위 가운데에 표시)" value={tree.title} onChange={e => set({ title: e.target.value })} style={{ flex: 1, minWidth: 180 }} />
+          <KSelect minWidth={150} value={tree.titleFont ?? ''} onChange={v => set({ titleFont: v || undefined })}
+            options={[{ value: '', label: '기본 타이틀 폰트' }, ...fonts.map(f => ({ value: f.id, label: <span style={{ fontFamily: familyOf(f.id) }}>{f.name}</span> }))]} />
+          <KStep value={tree.titleSize ?? 44} min={14} max={120} step={2} suffix="px" onChange={v => set({ titleSize: v })} />
+          <span className="ft-fmts">
+            {fmt('tb', <b>B</b>, '굵게')}
+            {fmt('ti', <i>I</i>, '기울임')}
+            {fmt('tu', <u>U</u>, '밑줄')}
+            {fmt('ts', <s>S</s>, '취소선')}
+          </span>
+        </div>
+        <div className="ft-ed-bar">
+          <span className="k-label" style={{ margin: 0 }}>뻗는 방향</span>
+          <span className="ft-seg">
+            <button type="button" className={tree.dir === 'down' ? 'on' : ''} onClick={() => set({ dir: 'down' })}>▼ 위에서 아래로</button>
+            <button type="button" className={tree.dir === 'up' ? 'on' : ''} onClick={() => set({ dir: 'up' })}>▲ 아래에서 위로</button>
+          </span>
+          <button type="button" className="btn btn-dark" style={{ marginLeft: 'auto', height: 30, padding: '0 14px', fontSize: 11.5 }} onClick={addRoot}>＋ 인물 추가</button>
+        </div>
+        <FamilyTreeView tree={tree} selectedId={sel} onSelect={setSel} />
+      </div>
+
+      <aside className="ft-side">
+        <h4>인물 편집</h4>
+        {!person ? (
+          <p className="hint">카드를 눌러 선택하면 여기서 고칠 수 있어요.<br />＋ 인물 추가로 새 가계를 만들고, 선택한 인물에게 배우자·자녀를 이어 붙입니다.</p>
+        ) : (
+          <>
+            <div className="ft-struct">
+              <button type="button" className="btn btn-ghost" disabled={!!found?.node.b} onClick={addSp}>＋ 배우자</button>
+              <button type="button" className="btn btn-ghost" onClick={addKid}>＋ 자녀</button>
+              <button type="button" className="btn btn-ghost" data-tip="같은 줄에서 앞으로" onClick={() => move(-1)}>◀</button>
+              <button type="button" className="btn btn-ghost" data-tip="같은 줄에서 뒤로" onClick={() => move(1)}>▶</button>
+              <button type="button" className="btn btn-ghost" onClick={remove}>삭제</button>
+            </div>
+            <div className="ft-imgrow">
+              <PersonThumb img={person.img} />
+              <label className="btn btn-ghost" style={{ cursor: 'var(--cur-pointer,pointer)' }}>
+                ↑ 이미지
+                <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              {person.img && <button type="button" className="btn btn-ghost" onClick={() => patch({ img: undefined })}>제거</button>}
+            </div>
+            <label className="k-label">이름<KInput value={person.name} onChange={e => patch({ name: e.target.value })} /></label>
+            <label className="k-label">나이 / 표기<KInput placeholder="예: 42세 · 30세(36년 전 사망)" value={person.age ?? ''} onChange={e => patch({ age: e.target.value })} /></label>
+            <div>
+              <KCheck label="이름칸 배경 강조" checked={!!person.hl} onChange={v => patch({ hl: v, hlColor: person.hlColor ?? FT_HL[0] })} />
+              {person.hl && (
+                <div className="ft-colors">
+                  {FT_HL.map(c => <button key={c} type="button" className={`ft-sw${person.hlColor === c ? ' on' : ''}`} style={{ background: c }} onClick={() => patch({ hlColor: c })} />)}
+                  <ColorField value={person.hlColor ?? FT_HL[0]} onChange={v => patch({ hlColor: v })} />
+                </div>
+              )}
+            </div>
+            <div>
+              <div className="k-label">테두리 색</div>
+              <div className="ft-colors">
+                {FT_COLORS.map(c => <button key={c} type="button" className={`ft-sw${person.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => patch({ color: c })} />)}
+                <ColorField value={person.color} onChange={v => patch({ color: v })} />
+              </div>
+            </div>
+            <label className="k-label">주석 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>(마우스를 올리면 말풍선으로)</span>
+              <KTextarea maxRows={8} style={{ minHeight: 70 }} value={person.note ?? ''} onChange={e => patch({ note: e.target.value })} />
+            </label>
+          </>
+        )}
+      </aside>
+      {del.element}
+    </div>
+  );
+}
+
+function PersonThumb({ img }: { img?: string }) {
+  const url = useBlobUrl(img);
+  return <div className="ft-thumb">{url && <img src={url} alt="" />}</div>;
+}
+
+export { emptyTree };
