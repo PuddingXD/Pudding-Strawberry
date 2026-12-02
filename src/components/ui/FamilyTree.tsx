@@ -12,7 +12,7 @@ import { ColorField } from '@/components/ui/ColorField';
 import { useConfirmDelete } from '@/components/ui/Modal';
 import {
   FamilyTree, FtPerson, FT_COLORS, FT_HL, FT_H, layoutTree, textOn, newNode, newPerson, findPerson,
-  patchPerson, addSpouse, addChild, removePerson, moveNode, countKids, emptyTree,
+  patchPerson, addSpouse, addChild, addSibling, removePerson, moveNode, countKids, emptyTree, FT_THIN,
 } from '@/lib/familyTree';
 
 const PAD = 24;   // 좌우 여백 (px, 화면 기준)
@@ -97,15 +97,22 @@ export function FamilyTreeView({ tree, selectedId, onSelect }: {
         ) : (
           <div className="ft-stage" style={{ width: stageW, height: ch * scale + PAD }}>
             <div className="ft-canvas" style={{ left, top: 0, width: lay.w, height: ch, transform: `scale(${scale})` }}>
-              <svg className="ft-lines" width={lay.w} height={ch}>
-                {lay.lines.map((l, i) => <line key={i} x1={l.x1} y1={l.y1 + TOP} x2={l.x2} y2={l.y2 + TOP} />)}
+              {/* 선은 3px 막대로 — 끝을 반 칸씩 겹쳐 모서리가 이어지고, 끝 모양·번짐이 없다 */}
+              <svg className="ft-lines" width={lay.w} height={ch} shapeRendering="crispEdges">
+                {lay.lines.map((l, i) => {
+                  const x1 = Math.round(Math.min(l.x1, l.x2)), x2 = Math.round(Math.max(l.x1, l.x2));
+                  const y1 = Math.round(Math.min(l.y1, l.y2)) + TOP, y2 = Math.round(Math.max(l.y1, l.y2)) + TOP;
+                  return x1 === x2
+                    ? <rect key={i} x={x1 - 1} y={y1} width={3} height={y2 - y1} />
+                    : <rect key={i} x={x1 - 1} y={y1 - 1} width={x2 - x1 + 3} height={3} />;
+                })}
               </svg>
               {lay.cards.map(c => {
                 const p = c.person;
                 return (
                   <div key={p.id}
                     className={`ft-card${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
-                    style={{ ['--c' as string]: p.color, left: c.x, top: c.y + TOP, height: FT_H }}
+                    style={{ ['--c' as string]: p.thin ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin ? '1px' : '3px', left: c.x, top: c.y + TOP, height: FT_H }}
                     onMouseEnter={e => { if (canHover) showTip(e, p); }}
                     onMouseLeave={() => setTip(t => (t?.id === p.id ? null : t))}
                     onClick={e => {
@@ -144,8 +151,10 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
   const patch = (p: Partial<FtPerson>) => { if (person) onChange({ ...tree, roots: patchPerson(tree.roots, person.id, p) }); };
 
   const addRoot = () => { const n = newNode('새 인물'); onChange({ ...tree, roots: [...tree.roots, n] }); setSel(n.a.id); };
-  const addSp = () => { if (!found || found.node.b) return; const p = newPerson('배우자'); onChange({ ...tree, roots: addSpouse(tree.roots, found.node.id, p) }); setSel(p.id); };
-  const addKid = () => { if (!found) return; const k = newNode('자녀'); onChange({ ...tree, roots: addChild(tree.roots, found.node.id, k) }); setSel(k.a.id); };
+  // 배우자·자녀·형제를 붙여도 선택은 지금 인물에 그대로 둔다 (여러 명을 이어서 붙일 수 있게)
+  const addSp = () => { if (!found || found.node.b) return; onChange({ ...tree, roots: addSpouse(tree.roots, found.node.id, newPerson('배우자')) }); };
+  const addKid = () => { if (!found) return; onChange({ ...tree, roots: addChild(tree.roots, found.node.id, newNode('자녀')) }); };
+  const addSib = () => { if (!found) return; onChange({ ...tree, roots: addSibling(tree.roots, found.node.id, newNode('형제')) }); };
   const move = (d: -1 | 1) => { if (found) onChange({ ...tree, roots: moveNode(tree.roots, found.node.id, d) }); };
   const remove = () => {
     if (!found || !person) return;
@@ -202,6 +211,7 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
             <div className="ft-struct">
               <button type="button" className="btn btn-ghost" disabled={!!found?.node.b} onClick={addSp}>＋ 배우자</button>
               <button type="button" className="btn btn-ghost" onClick={addKid}>＋ 자녀</button>
+              <button type="button" className="btn btn-ghost" onClick={addSib}>＋ 형제</button>
               <button type="button" className="btn btn-ghost" data-tip="같은 줄에서 앞으로" onClick={() => move(-1)}>◀</button>
               <button type="button" className="btn btn-ghost" data-tip="같은 줄에서 뒤로" onClick={() => move(1)}>▶</button>
               <button type="button" className="btn btn-ghost" onClick={remove}>삭제</button>
@@ -226,11 +236,18 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
               )}
             </div>
             <div>
-              <div className="k-label">테두리 색</div>
-              <div className="ft-colors">
-                {FT_COLORS.map(c => <button key={c} type="button" className={`ft-sw${person.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => patch({ color: c })} />)}
-                <ColorField value={person.color} onChange={v => patch({ color: v })} />
-              </div>
+              <KCheck label="굵은 테두리" checked={!person.thin} onChange={v => patch({ thin: !v })} />
+              {!person.thin ? (
+                <div className="ft-colors">
+                  {FT_COLORS.map(c => <button key={c} type="button" className={`ft-sw${person.color === c ? ' on' : ''}`} style={{ background: c }} onClick={() => patch({ color: c })} />)}
+                  <ColorField value={person.color} onChange={v => patch({ color: v })} />
+                </div>
+              ) : (
+                <>
+                  <div className="ft-colors"><ColorField value={person.thinColor ?? FT_THIN} onChange={v => patch({ thinColor: v })} /></div>
+                  <p className="hint" style={{ margin: '4px 0 0' }}>끄면 얇은 선 테두리 · 위 색으로 조절</p>
+                </>
+              )}
             </div>
             <label className="k-label">주석 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>(마우스를 올리면 말풍선으로)</span>
               <KTextarea maxRows={8} style={{ minHeight: 70 }} value={person.note ?? ''} onChange={e => patch({ note: e.target.value })} />

@@ -8,12 +8,12 @@
 .ft-stage{position:relative}
 .ft-canvas{position:absolute;transform-origin:0 0}
 .ft-lines{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.ft-lines line{stroke:var(--ink);stroke-width:2.5;stroke-linecap:square}
+.ft-lines rect{fill:var(--ink)}
 .ft-empty{padding:40px 10px;text-align:center;color:var(--faint);font-size:13px}
-.ft-card{position:absolute;box-sizing:border-box;width:112px;background:#fff;border:3px solid var(--c);color:#222;user-select:none}
+.ft-card{position:absolute;box-sizing:border-box;width:112px;background:#fff;border:var(--bw,3px) solid var(--c);color:#222;user-select:none}
 .ft-card.edit{cursor:var(--cur-pointer,pointer)}
 .ft-card.sel{outline:2px dashed var(--accent);outline-offset:4px}
-.ft-card .im{height:96px;background:#ddd;overflow:hidden}
+.ft-card .im{height:calc(96px + (3px - var(--bw,3px)) * 2);background:#ddd;overflow:hidden}
 .ft-card .im img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
 .ft-card .nm{font-size:12px;font-weight:700;text-align:center;height:22px;line-height:22px;border-bottom:1px solid #eee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}
 .ft-card .ag{font-size:11.5px;font-weight:600;text-align:center;height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}

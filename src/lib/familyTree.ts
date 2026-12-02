@@ -11,7 +11,9 @@ export interface FtPerson {
   name: string;
   age?: string;        // "42세", "30세(36년 전 사망)" 처럼 표기 그대로
   img?: string;        // 이미지 파일 참조(blobStore)
-  color: string;       // 테두리 색
+  color: string;       // 굵은 테두리 색
+  thin?: boolean;      // true면 굵은 테두리 대신 얇은 선 테두리
+  thinColor?: string;  // 얇은 테두리 색 (기본 어두운 회색)
   note?: string;       // 주석 — 마우스를 올리면 말풍선
   hl?: boolean;        // 이름칸 배경 강조
   hlColor?: string;
@@ -35,6 +37,7 @@ export type DocItemT = DocItem & TreeFields;
 export const TREE_MARK = '<p>가계도</p>';
 
 export const FT_COLORS = ['#1f5fd1', '#b3202a', '#f2b800', '#1d5a6b', '#2f5a24', '#7b4ab0', '#444444'];
+export const FT_THIN = '#2b2b2b';
 export const FT_HL = ['#b9a5dd', '#9fc5c8', '#444444', '#cccccc', '#f4b6c8'];
 
 export const emptyTree = (): FamilyTree => ({ title: '', titleSize: 44, dir: 'down', roots: [] });
@@ -77,6 +80,12 @@ export const patchPerson = (roots: FtNode[], pid: string, p: Partial<FtPerson>) 
   mapNodes(roots, n => (n.a.id === pid ? { ...n, a: { ...n.a, ...p } } : n.b?.id === pid ? { ...n, b: { ...n.b, ...p } } : n));
 export const addSpouse = (roots: FtNode[], nodeId: string, p: FtPerson) =>
   mapNodes(roots, n => (n.id === nodeId && !n.b ? { ...n, b: p } : n));
+/** 형제 — 같은 줄(부모의 자녀 목록, 맨 위 칸이면 맨 위 줄)에서 그 칸 바로 뒤에 새 칸을 끼운다 */
+export function addSibling(nodes: FtNode[], nodeId: string, sib: FtNode): FtNode[] {
+  const i = nodes.findIndex(n => n.id === nodeId);
+  if (i >= 0) { const c = [...nodes]; c.splice(i + 1, 0, sib); return c; }
+  return nodes.map(n => (n.kids ? { ...n, kids: addSibling(n.kids, nodeId, sib) } : n));
+}
 export const addChild = (roots: FtNode[], nodeId: string, kid: FtNode) =>
   mapNodes(roots, n => (n.id === nodeId ? { ...n, kids: [...(n.kids ?? []), kid] } : n));
 /** 부부 중 한 명을 지우면 남은 한 명이 그 자리를 잇고, 혼자였으면 그 칸(과 자녀 전체)이 사라진다 */
@@ -124,13 +133,13 @@ export function layoutTree(t: FamilyTree): FtLayout {
   const link = new Map<string, number>();   // 칸 id → 자녀로 내려가는 선의 x
 
   const place = (n: FtNode, x: number, d: number) => {
-    const w = wmap.get(n.id) ?? 0, ow = ownW(n), cx = x + w / 2, ax = cx - ow / 2, y = yOf(d);
+    const w = wmap.get(n.id) ?? 0, ow = ownW(n), cx = x + w / 2, ax = Math.round(cx - ow / 2), y = yOf(d);
     cards.push({ person: n.a, nodeId: n.id, x: ax, y });
     if (n.b) {
       cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y });
       lines.push({ x1: ax + FT_W, y1: y + FT_H / 2, x2: ax + FT_W + FT_CG, y2: y + FT_H / 2 });
     }
-    link.set(n.id, n.b ? ax + FT_W + FT_CG / 2 : cx);
+    link.set(n.id, n.b ? ax + FT_W + FT_CG / 2 : ax + FT_W / 2);   // 정수 좌표 — 선·카드가 번지지 않게
     const k = n.kids ?? [];
     if (k.length) {
       const kw = k.reduce((s, c) => s + (wmap.get(c.id) ?? 0), 0) + FT_GAP * (k.length - 1);
