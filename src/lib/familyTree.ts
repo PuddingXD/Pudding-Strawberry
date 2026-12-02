@@ -18,9 +18,7 @@ export interface FtPerson {
   hl?: boolean;        // 이름칸 배경 강조
   hlColor?: string;
 }
-/** 옆 자녀 — 아래 줄이 아니라 부모와 같은 줄 왼쪽/오른쪽에 짧은 직선으로 이어 놓는 자녀 (한 칸에 한 명, 말단) */
-export interface FtSide { p: FtPerson; at: 'left' | 'right' }
-export interface FtNode { id: string; a: FtPerson; b?: FtPerson; side?: FtSide; kids?: FtNode[] }
+export interface FtNode { id: string; a: FtPerson; b?: FtPerson; kids?: FtNode[] }
 export interface FamilyTree {
   title: string;
   titleFont?: string;   // 폰트 라이브러리의 폰트 id
@@ -67,20 +65,19 @@ export function mapNodes(nodes: FtNode[], fn: (n: FtNode) => FtNode | null): FtN
   }
   return out;
 }
-export function findPerson(nodes: FtNode[], pid: string): { node: FtNode; slot: 'a' | 'b' | 's' } | null {
+export function findPerson(nodes: FtNode[], pid: string): { node: FtNode; slot: 'a' | 'b' } | null {
   for (const n of nodes) {
     if (n.a.id === pid) return { node: n, slot: 'a' };
     if (n.b?.id === pid) return { node: n, slot: 'b' };
-    if (n.side?.p.id === pid) return { node: n, slot: 's' };
     const r = n.kids ? findPerson(n.kids, pid) : null;
     if (r) return r;
   }
   return null;
 }
-export const countKids = (n: FtNode): number => (n.kids ?? []).reduce((s, k) => s + 1 + (k.b ? 1 : 0) + (k.side ? 1 : 0) + countKids(k), 0);
+export const countKids = (n: FtNode): number => (n.kids ?? []).reduce((s, k) => s + 1 + (k.b ? 1 : 0) + countKids(k), 0);
 
 export const patchPerson = (roots: FtNode[], pid: string, p: Partial<FtPerson>) =>
-  mapNodes(roots, n => (n.a.id === pid ? { ...n, a: { ...n.a, ...p } } : n.b?.id === pid ? { ...n, b: { ...n.b, ...p } } : n.side?.p.id === pid ? { ...n, side: { ...n.side, p: { ...n.side.p, ...p } } } : n));
+  mapNodes(roots, n => (n.a.id === pid ? { ...n, a: { ...n.a, ...p } } : n.b?.id === pid ? { ...n, b: { ...n.b, ...p } } : n));
 export const addSpouse = (roots: FtNode[], nodeId: string, p: FtPerson) =>
   mapNodes(roots, n => (n.id === nodeId && !n.b ? { ...n, b: p } : n));
 /** 형제 — 같은 줄(부모의 자녀 목록, 맨 위 칸이면 맨 위 줄)에서 그 칸 바로 뒤에 새 칸을 끼운다 */
@@ -89,17 +86,11 @@ export function addSibling(nodes: FtNode[], nodeId: string, sib: FtNode): FtNode
   if (i >= 0) { const c = [...nodes]; c.splice(i + 1, 0, sib); return c; }
   return nodes.map(n => (n.kids ? { ...n, kids: addSibling(n.kids, nodeId, sib) } : n));
 }
-/** 옆 자녀 추가 — 한 칸에 한 명. 이미 있으면 그대로 */
-export const addSide = (roots: FtNode[], nodeId: string, p: FtPerson, at: 'left' | 'right') =>
-  mapNodes(roots, n => (n.id === nodeId && !n.side ? { ...n, side: { p, at } } : n));
-export const setSideAt = (roots: FtNode[], nodeId: string, at: 'left' | 'right') =>
-  mapNodes(roots, n => (n.id === nodeId && n.side ? { ...n, side: { ...n.side, at } } : n));
 export const addChild = (roots: FtNode[], nodeId: string, kid: FtNode) =>
   mapNodes(roots, n => (n.id === nodeId ? { ...n, kids: [...(n.kids ?? []), kid] } : n));
 /** 부부 중 한 명을 지우면 남은 한 명이 그 자리를 잇고, 혼자였으면 그 칸(과 자녀 전체)이 사라진다 */
 export const removePerson = (roots: FtNode[], pid: string) =>
   mapNodes(roots, n => {
-    if (n.side?.p.id === pid) return { ...n, side: undefined };
     if (n.b?.id === pid) return { ...n, b: undefined };
     if (n.a.id === pid) return n.b ? { ...n, a: n.b, b: undefined } : null;
     return n;
@@ -124,13 +115,10 @@ export interface FtLayout { w: number; h: number; cards: FtCard[]; lines: FtLine
 export function layoutTree(t: FamilyTree): FtLayout {
   const wmap = new Map<string, number>();
   const ownW = (n: FtNode) => (n.b ? FT_W * 2 + FT_CG : FT_W);
-  const SIDE = FT_W + FT_CG;   // 옆 자녀가 차지하는 폭
-  const ext = (n: FtNode) => ({ lr: n.side?.at === 'left' ? SIDE : 0, rr: n.side?.at === 'right' ? SIDE : 0 });
   const measure = (n: FtNode): number => {
     const k = n.kids ?? [];
     const kw = k.length ? k.reduce((s, c) => s + measure(c), 0) + FT_GAP * (k.length - 1) : 0;
-    const e = ext(n);
-    const w = Math.max(e.lr + ownW(n) + e.rr, kw);
+    const w = Math.max(ownW(n), kw);
     wmap.set(n.id, w);
     return w;
   };
@@ -145,35 +133,19 @@ export function layoutTree(t: FamilyTree): FtLayout {
   const link = new Map<string, number>();   // 칸 id → 자녀로 내려가는 선의 x
 
   const place = (n: FtNode, x: number, d: number) => {
-    const w = wmap.get(n.id) ?? 0, ow = ownW(n), e = ext(n), y = yOf(d);
-    const k = n.kids ?? [];
-    // 자녀를 먼저 놓고, 부모는 자녀들의 이음 지점(link) 한가운데에 맞춘다 → 외동은 정확히 일직선
-    let ax = Math.round(x + w / 2 + (e.lr - e.rr) / 2 - ow / 2);
-    if (k.length) {
-      const kw = k.reduce((s, c) => s + (wmap.get(c.id) ?? 0), 0) + FT_GAP * (k.length - 1);
-      let kx = x + (w - kw) / 2;
-      k.forEach(c => { place(c, kx, d + 1); kx += (wmap.get(c.id) ?? 0) + FT_GAP; });
-      const xs0 = k.map(c => link.get(c.id) ?? 0);
-      const mid = Math.round((Math.min(...xs0) + Math.max(...xs0)) / 2);
-      const want = n.b ? mid - (FT_W + FT_CG / 2) : mid - FT_W / 2;
-      const lo = Math.ceil(x + e.lr), hi = Math.floor(x + w - e.rr - ow);
-      ax = hi >= lo ? Math.min(hi, Math.max(lo, Math.round(want))) : Math.round(want);
-    }
+    const w = wmap.get(n.id) ?? 0, ow = ownW(n), cx = x + w / 2, ax = Math.round(cx - ow / 2), y = yOf(d);
     cards.push({ person: n.a, nodeId: n.id, x: ax, y });
     if (n.b) {
       cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y });
       lines.push({ x1: ax + FT_W, y1: y + FT_H / 2, x2: ax + FT_W + FT_CG, y2: y + FT_H / 2 });
     }
-    if (n.side) {   // 옆 자녀 — 같은 줄, 짧은 직선으로 이음
-      const sx = n.side.at === 'left' ? ax - SIDE : ax + ow + FT_CG;
-      cards.push({ person: n.side.p, nodeId: n.id, x: sx, y });
-      lines.push(n.side.at === 'left'
-        ? { x1: sx + FT_W, y1: y + FT_H / 2, x2: ax, y2: y + FT_H / 2 }
-        : { x1: ax + ow, y1: y + FT_H / 2, x2: sx, y2: y + FT_H / 2 });
-    }
-    const lx = n.b ? ax + FT_W + FT_CG / 2 : ax + FT_W / 2;
-    link.set(n.id, lx);   // 정수 좌표 — 선·카드가 번지지 않게
+    link.set(n.id, n.b ? ax + FT_W + FT_CG / 2 : ax + FT_W / 2);   // 정수 좌표 — 선·카드가 번지지 않게
+    const k = n.kids ?? [];
     if (k.length) {
+      const kw = k.reduce((s, c) => s + (wmap.get(c.id) ?? 0), 0) + FT_GAP * (k.length - 1);
+      let kx = x + (w - kw) / 2;
+      k.forEach(c => { place(c, kx, d + 1); kx += (wmap.get(c.id) ?? 0) + FT_GAP; });
+      const lx = link.get(n.id) ?? cx;
       const bus = up ? y - FT_VG / 2 : y + FT_H + FT_VG / 2;
       const from = n.b ? y + FT_H / 2 : up ? y : y + FT_H;
       const cy = yOf(d + 1);
