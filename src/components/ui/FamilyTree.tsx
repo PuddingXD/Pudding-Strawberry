@@ -49,6 +49,25 @@ function useSmooth(url: string | undefined, z: number): string | undefined {
         g.drawImage(src, 0, 0, cw, ch);
         src = c;
       }
+      // 줄이면 선이 뭉개져 흐려지므로 아주 살짝 선명하게 (언샤프)
+      try {
+        const cv = src as HTMLCanvasElement, g = cv.getContext('2d');
+        if (g) {
+          const W = cv.width, H = cv.height, d = g.getImageData(0, 0, W, H), o = g.createImageData(W, H), p = d.data, q = o.data, A = 0.55;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4;
+            for (let c = 0; c < 3; c++) {
+              const v0 = p[i + c];
+              const l = p[(y * W + Math.max(0, x - 1)) * 4 + c], r = p[(y * W + Math.min(W - 1, x + 1)) * 4 + c];
+              const u = p[(Math.max(0, y - 1) * W + x) * 4 + c], dn = p[(Math.min(H - 1, y + 1) * W + x) * 4 + c];
+              const v = v0 + (A * (4 * v0 - l - r - u - dn)) / 2;
+              q[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+            }
+            q[i + 3] = p[i + 3];
+          }
+          g.putImageData(o, 0, 0);
+        }
+      } catch { /* 보안·메모리 문제면 선명화만 건너뛴다 */ }
       (src as HTMLCanvasElement).toBlob(b => {
         if (!b) return;
         const u = URL.createObjectURL(b);
