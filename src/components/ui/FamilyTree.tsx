@@ -175,7 +175,7 @@ export function FamilyTreeView({ tree, selectedId, onSelect, onContext }: {
                 const p = c.person;
                 return (
                   <div key={p.id}
-                    className={`ft-card${p.noImg ? ' noimg' : ''}${p.age ? '' : ' noage'}${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
+                    className={`ft-card${p.dead ? ' dead' : ''}${p.noImg ? ' noimg' : ''}${p.age ? '' : ' noage'}${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
                     style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: c.h, background: p.bg ?? tree.cardBg ?? FT_BG }}
                     onContextMenu={onContext && p.img && !p.noImg ? e => { e.preventDefault(); onContext(p.id, e.clientX, e.clientY); } : undefined}
                     onMouseEnter={e => { if (canHover) showTip(e, p); }}
@@ -185,7 +185,7 @@ export function FamilyTreeView({ tree, selectedId, onSelect, onContext }: {
                       if (!canHover) { if (tip?.id === p.id) setTip(null); else showTip(e, p); }
                     }}>
                     {!p.noImg && <PersonImg p={p} />}
-                    <div className="nm" style={p.hl ? { background: p.hlColor ?? FT_HL[0], color: textOn(p.hlColor ?? FT_HL[0]) } : undefined}>{p.name}</div>
+                    <div className="nm" style={p.hl ? { background: p.hlColor ?? FT_HL[0], color: textOn(p.hlColor ?? FT_HL[0]) } : undefined}>{p.dead ? '† ' : ''}{p.name}</div>
                     {p.age ? <div className="ag">{p.age}</div> : null}
                   </div>
                 );
@@ -315,6 +315,7 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
               {person.img && <button type="button" className="btn btn-ghost" onClick={() => patch({ img: undefined })}>제거</button>}
             </div>}
             {!person.noImg && person.img && <ImgAdjust p={person} patch={patch} />}
+            <KCheck label="사망 표시 (이미지 흑백 + 이름 앞 †)" checked={!!person.dead} onChange={v => patch({ dead: v || undefined })} />
             <label className="k-label">이름<KInput value={person.name} onChange={e => patch({ name: e.target.value })} /></label>
             <label className="k-label">나이 / 표기<KInput placeholder="예: 42세 · 30세(36년 전 사망)" value={person.age ?? ''} onChange={e => patch({ age: e.target.value })} /></label>
             <div>

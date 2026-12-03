@@ -63,3 +63,6 @@
 .ft-rng{display:grid;grid-template-columns:34px 1fr 38px;gap:6px;align-items:center;font-size:11.5px}
 .ft-rng em{font-style:normal;text-align:right;color:#777;font-size:11px}
 .ft-rng input{width:100%;min-width:0;accent-color:var(--accent)}
+
+/* 사망 표시 — 이미지 흑백 */
+.ft-card.dead .im img{filter:grayscale(1) brightness(.94)}

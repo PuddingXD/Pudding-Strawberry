@@ -21,6 +21,7 @@ export interface FtPerson {
   imgZ?: number;       // 이미지 확대 배율 (1 = 칸에 꽉 채움)
   imgX?: number;       // 이미지 기준 위치 % (0~100, 기본 50)
   imgY?: number;       // 기본 0 = 위쪽 기준
+  dead?: boolean;      // 사망 표시 — 이미지 흑백 + 이름 앞 †
   noImg?: boolean;     // 이미지 칸 없이 이름·나이만 보이는 카드
 }
 /** 옆 자녀 — 아래 줄이 아니라 부모와 같은 줄 왼쪽/오른쪽에 짧은 직선으로 이어 놓는 자녀 (한 칸에 한 명, 말단) */
