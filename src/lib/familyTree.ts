@@ -45,8 +45,8 @@ export type DocItemT = DocItem & TreeFields;
 export const TREE_MARK = '<p>가계도</p>';
 
 export const FT_COLORS = ['#1f5fd1', '#b3202a', '#f2b800', '#1d5a6b', '#2f5a24', '#7b4ab0', '#444444'];
-export const FT_THIN = '#2b2b2b';
-export const FT_BG = '#faf6ec';   // 기본 카드 배경 — 살짝 미색
+export const FT_THIN = '#5c5c5c';
+export const FT_BG = '#fdfbf6';   // 기본 카드 배경 — 살짝 미색
 export const FT_HL = ['#b9a5dd', '#9fc5c8', '#444444', '#cccccc', '#f4b6c8'];
 
 export const emptyTree = (): FamilyTree => ({ title: '', titleSize: 44, dir: 'down', roots: [] });

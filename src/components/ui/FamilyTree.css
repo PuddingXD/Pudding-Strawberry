@@ -8,7 +8,7 @@
 .ft-stage{position:relative}
 .ft-canvas{position:absolute;transform-origin:0 0}
 .ft-lines{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
-.ft-lines rect{fill:var(--ink)}
+.ft-lines rect{fill:#5c5c5c}
 .ft-empty{padding:40px 10px;text-align:center;color:var(--faint);font-size:13px}
 .ft-card{position:absolute;box-sizing:border-box;width:112px;background:#fff;display:flex;flex-direction:column;border:var(--bw,3px) solid var(--c);color:#222;user-select:none}
 .ft-card.edit{cursor:var(--cur-pointer,pointer)}
