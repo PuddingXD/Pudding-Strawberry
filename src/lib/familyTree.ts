@@ -123,7 +123,7 @@ export function moveNode(nodes: FtNode[], nodeId: string, d: -1 | 1): FtNode[] {
 }
 
 /* ---------- 배치 ---------- */
-export const FT_W = 112, FT_H = 146, FT_CG = 18, FT_GAP = 22, FT_ROOT_GAP = 48, FT_VG = 78, FT_NH = 60;   // FT_NH: 이름만 있는 카드의 높이
+export const FT_W = 128, FT_H = 164, FT_CG = 18, FT_GAP = 22, FT_ROOT_GAP = 48, FT_VG = 78, FT_NH = 60;   // FT_NH: 이름만 있는 카드의 높이
 export interface FtCard { person: FtPerson; nodeId: string; x: number; y: number; h: number }
 export interface FtLine { x1: number; y1: number; x2: number; y2: number }
 export interface FtLayout { w: number; h: number; cards: FtCard[]; lines: FtLine[] }
@@ -150,7 +150,13 @@ export function layoutTree(t: FamilyTree): FtLayout {
   const yOf = (d: number) => (up ? maxD - d : d) * (FT_H + FT_VG);
   const cards: FtCard[] = [], lines: FtLine[] = [];
   const ph = (p: FtPerson) => (p.noImg ? FT_NH : FT_H);
-  const off = (p: FtPerson) => (FT_H - ph(p)) / 2;   // 이름만 카드는 줄 한가운데에 둔다
+  // 이름만 카드는 「부모 쪽 가장자리」에 붙인다 — 위→아래면 칸 윗면, 아래→위면 칸 아랫면. 형제 카드들과 부모 선 길이가 같아진다
+  const off = (p: FtPerson) => (up ? FT_H - ph(p) : 0);
+  // 부부·옆 자녀를 잇는 가로선의 높이 — 줄 안에서 가장 낮은 카드의 한가운데
+  const cl = (n: FtNode) => {
+    const m = Math.min(ph(n.a), n.b ? ph(n.b) : FT_H, n.side ? ph(n.side.p) : FT_H);
+    return up ? FT_H - m / 2 : m / 2;
+  };
   const link = new Map<string, number>();   // 칸 id → 자녀로 내려가는 선의 x
 
   const place = (n: FtNode, x: number, d: number) => {
@@ -171,26 +177,26 @@ export function layoutTree(t: FamilyTree): FtLayout {
     cards.push({ person: n.a, nodeId: n.id, x: ax, y: y + off(n.a), h: ph(n.a) });
     if (n.b) {
       cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y: y + off(n.b), h: ph(n.b) });
-      lines.push({ x1: ax + FT_W, y1: y + FT_H / 2, x2: ax + FT_W + FT_CG, y2: y + FT_H / 2 });
+      lines.push({ x1: ax + FT_W, y1: y + cl(n), x2: ax + FT_W + FT_CG, y2: y + cl(n) });
     }
     if (n.side) {   // 옆 자녀 — 같은 줄, 짧은 직선으로 이음
       const sx = n.side.at === 'left' ? ax - SIDE : ax + ow + FT_CG;
       cards.push({ person: n.side.p, nodeId: n.id, x: sx, y: y + off(n.side.p), h: ph(n.side.p) });
       lines.push(n.side.at === 'left'
-        ? { x1: sx + FT_W, y1: y + FT_H / 2, x2: ax, y2: y + FT_H / 2 }
-        : { x1: ax + ow, y1: y + FT_H / 2, x2: sx, y2: y + FT_H / 2 });
+        ? { x1: sx + FT_W, y1: y + cl(n), x2: ax, y2: y + cl(n) }
+        : { x1: ax + ow, y1: y + cl(n), x2: sx, y2: y + cl(n) });
     }
     const lx = n.b ? ax + FT_W + FT_CG / 2 : ax + FT_W / 2;
     link.set(n.id, lx);   // 정수 좌표 — 선·카드가 번지지 않게
     if (k.length) {
       const bus = up ? y - FT_VG / 2 : y + FT_H + FT_VG / 2;
-      const from = n.b ? y + FT_H / 2 : up ? y + off(n.a) : y + off(n.a) + ph(n.a);
+      const from = n.b ? y + cl(n) : up ? y + off(n.a) : y + off(n.a) + ph(n.a);
       const cy = yOf(d + 1);
       const xs = k.map(c => link.get(c.id) ?? 0);
       lines.push({ x1: lx, y1: from, x2: lx, y2: bus });
       lines.push({ x1: Math.min(lx, ...xs), y1: bus, x2: Math.max(lx, ...xs), y2: bus });
       k.forEach((c, i) => {
-        const near = c.b ? cy + FT_H / 2 : up ? cy + off(c.a) + ph(c.a) : cy + off(c.a);   // 부부 칸은 두 사람 사이 이음선까지
+        const near = c.b ? cy + cl(c) : up ? cy + off(c.a) + ph(c.a) : cy + off(c.a);   // 부부 칸은 두 사람 사이 이음선까지
         lines.push({ x1: xs[i], y1: bus, x2: xs[i], y2: near });
       });
     }

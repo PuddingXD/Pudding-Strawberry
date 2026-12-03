@@ -11,7 +11,7 @@ import { KInput, KCheck, KStep, KSelect, KTextarea } from '@/components/ui/Kit';
 import { ColorField } from '@/components/ui/ColorField';
 import { useConfirmDelete } from '@/components/ui/Modal';
 import {
-  FamilyTree, FtPerson, FT_COLORS, FT_HL, FT_H, layoutTree, textOn, newNode, newPerson, findPerson,
+  FamilyTree, FtPerson, FT_COLORS, FT_HL, FT_H, FT_W, layoutTree, textOn, newNode, newPerson, findPerson,
   patchPerson, FT_BG, addSpouse, addChild, addSibling, addSide, setSideAt, removePerson, moveNode, countKids, emptyTree, FT_THIN,
 } from '@/lib/familyTree';
 
@@ -22,8 +22,48 @@ function imgStyle(p: FtPerson): React.CSSProperties {
   const x = p.imgX ?? 50, y = p.imgY ?? 0, z = p.imgZ ?? 1;
   return { objectPosition: `${x}% ${y}%`, transformOrigin: `${x}% ${y}%`, transform: z !== 1 ? `scale(${z})` : undefined };
 }
+/** 큰 원본을 그대로 줄이면 거칠게 깨져 보인다 — 화면 크기의 2배쯤까지 단계적으로(절반씩) 줄여서 쓴다 */
+const smallCache = new Map<string, string>();
+function useSmooth(url: string | undefined, z: number): string | undefined {
+  const [out, setOut] = useState<string | undefined>(url);
+  useEffect(() => {
+    if (!url) { setOut(undefined); return; }
+    const key = `${url}|${z}`;
+    const hit = smallCache.get(key);
+    if (hit) { setOut(hit); return; }
+    setOut(url);
+    let alive = true;
+    const im = new Image();
+    im.onload = () => {
+      const nw = im.naturalWidth, nh = im.naturalHeight;
+      const k = Math.max((2 * z * FT_W) / nw, (2 * z * 118) / nh);
+      if (!nw || !nh || k >= 0.9) return;
+      let cw = nw, ch = nh;
+      let src: CanvasImageSource = im;
+      const tw = Math.max(1, Math.round(nw * k)), th = Math.max(1, Math.round(nh * k));
+      while (cw > tw) {
+        cw = Math.max(tw, Math.round(cw / 2)); ch = Math.max(th, Math.round(ch / 2));
+        const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        const g = c.getContext('2d'); if (!g) return;
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(src, 0, 0, cw, ch);
+        src = c;
+      }
+      (src as HTMLCanvasElement).toBlob(b => {
+        if (!b) return;
+        const u = URL.createObjectURL(b);
+        smallCache.set(key, u);
+        if (alive) setOut(u);
+      }, 'image/png');
+    };
+    im.src = url;
+    return () => { alive = false; };
+  }, [url, z]);
+  return out;
+}
 function PersonImg({ p }: { p: FtPerson }) {
-  const url = useBlobUrl(p.img);
+  const raw = useBlobUrl(p.img);
+  const url = useSmooth(raw ?? undefined, Math.min(4, Math.max(1, p.imgZ ?? 1)));
   return <div className="im">{url && <img src={url} alt="" draggable={false} style={imgStyle(p)} />}</div>;
 }
 
@@ -116,7 +156,7 @@ export function FamilyTreeView({ tree, selectedId, onSelect, onContext }: {
                 const p = c.person;
                 return (
                   <div key={p.id}
-                    className={`ft-card${p.noImg ? ' noimg' : ''}${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
+                    className={`ft-card${p.noImg ? ' noimg' : ''}${p.age ? '' : ' noage'}${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
                     style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: c.h, background: p.bg ?? tree.cardBg ?? FT_BG }}
                     onContextMenu={onContext && p.img && !p.noImg ? e => { e.preventDefault(); onContext(p.id, e.clientX, e.clientY); } : undefined}
                     onMouseEnter={e => { if (canHover) showTip(e, p); }}
@@ -127,7 +167,7 @@ export function FamilyTreeView({ tree, selectedId, onSelect, onContext }: {
                     }}>
                     {!p.noImg && <PersonImg p={p} />}
                     <div className="nm" style={p.hl ? { background: p.hlColor ?? FT_HL[0], color: textOn(p.hlColor ?? FT_HL[0]) } : undefined}>{p.name}</div>
-                    <div className="ag">{p.age}</div>
+                    {p.age ? <div className="ag">{p.age}</div> : null}
                   </div>
                 );
               })}
