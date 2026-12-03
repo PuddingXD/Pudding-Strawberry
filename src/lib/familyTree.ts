@@ -17,6 +17,8 @@ export interface FtPerson {
   note?: string;       // 주석 — 마우스를 올리면 말풍선
   hl?: boolean;        // 이름칸 배경 강조
   hlColor?: string;
+  bg?: string;         // 이 인물만 카드 배경색 (없으면 가계도 전체 배경색)
+  noImg?: boolean;     // 이미지 칸 없이 이름·나이만 보이는 카드
 }
 /** 옆 자녀 — 아래 줄이 아니라 부모와 같은 줄 왼쪽/오른쪽에 짧은 직선으로 이어 놓는 자녀 (한 칸에 한 명, 말단) */
 export interface FtSide { p: FtPerson; at: 'left' | 'right' }
@@ -27,6 +29,7 @@ export interface FamilyTree {
   titleSize?: number;   // px
   tb?: boolean; ti?: boolean; tu?: boolean; ts?: boolean;   // 볼드 · 이탤릭 · 밑줄 · 취소선
   dir: 'down' | 'up';
+  cardBg?: string;      // 카드 배경색 전체 적용 (기본 흰색)
   roots: FtNode[];
 }
 
@@ -40,6 +43,7 @@ export const TREE_MARK = '<p>가계도</p>';
 
 export const FT_COLORS = ['#1f5fd1', '#b3202a', '#f2b800', '#1d5a6b', '#2f5a24', '#7b4ab0', '#444444'];
 export const FT_THIN = '#2b2b2b';
+export const FT_BG = '#ffffff';
 export const FT_HL = ['#b9a5dd', '#9fc5c8', '#444444', '#cccccc', '#f4b6c8'];
 
 export const emptyTree = (): FamilyTree => ({ title: '', titleSize: 44, dir: 'down', roots: [] });

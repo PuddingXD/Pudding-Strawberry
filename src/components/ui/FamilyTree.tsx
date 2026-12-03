@@ -12,7 +12,7 @@ import { ColorField } from '@/components/ui/ColorField';
 import { useConfirmDelete } from '@/components/ui/Modal';
 import {
   FamilyTree, FtPerson, FT_COLORS, FT_HL, FT_H, layoutTree, textOn, newNode, newPerson, findPerson,
-  patchPerson, addSpouse, addChild, addSibling, addSide, setSideAt, removePerson, moveNode, countKids, emptyTree, FT_THIN,
+  patchPerson, FT_BG, addSpouse, addChild, addSibling, addSide, setSideAt, removePerson, moveNode, countKids, emptyTree, FT_THIN,
 } from '@/lib/familyTree';
 
 const PAD = 24;   // 좌우 여백 (px, 화면 기준)
@@ -111,15 +111,15 @@ export function FamilyTreeView({ tree, selectedId, onSelect }: {
                 const p = c.person;
                 return (
                   <div key={p.id}
-                    className={`ft-card${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
-                    style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: FT_H }}
+                    className={`ft-card${p.noImg ? ' noimg' : ''}${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
+                    style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: FT_H, background: p.bg ?? tree.cardBg ?? FT_BG }}
                     onMouseEnter={e => { if (canHover) showTip(e, p); }}
                     onMouseLeave={() => setTip(t => (t?.id === p.id ? null : t))}
                     onClick={e => {
                       onSelect?.(p.id);
                       if (!canHover) { if (tip?.id === p.id) setTip(null); else showTip(e, p); }
                     }}>
-                    <PersonImg img={p.img} />
+                    {!p.noImg && <PersonImg img={p.img} />}
                     <div className="nm" style={p.hl ? { background: p.hlColor ?? FT_HL[0], color: textOn(p.hlColor ?? FT_HL[0]) } : undefined}>{p.name}</div>
                     <div className="ag">{p.age}</div>
                   </div>
@@ -204,6 +204,9 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
             <button type="button" className={tree.dir === 'down' ? 'on' : ''} onClick={() => set({ dir: 'down' })}>▼ 위에서 아래로</button>
             <button type="button" className={tree.dir === 'up' ? 'on' : ''} onClick={() => set({ dir: 'up' })}>▲ 아래에서 위로</button>
           </span>
+          <span className="k-label" style={{ margin: '0 0 0 8px' }}>카드 배경(전체)</span>
+          <ColorField value={tree.cardBg ?? FT_BG} onChange={v => set({ cardBg: v })} />
+          {tree.cardBg && tree.cardBg !== FT_BG && <button type="button" className="btn btn-ghost" style={{ height: 28, padding: '0 10px', fontSize: 11 }} onClick={() => set({ cardBg: undefined })}>흰색으로</button>}
           <button type="button" className="btn btn-dark" style={{ marginLeft: 'auto', height: 30, padding: '0 14px', fontSize: 11.5 }} onClick={addRoot}>＋ 인물 추가</button>
         </div>
         <FamilyTreeView tree={tree} selectedId={sel} onSelect={setSel} />
@@ -230,14 +233,15 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
                 <button type="button" className="btn btn-ghost" disabled={!!found?.node.side} onClick={() => addSideKid('right')}>오른쪽 ▶</button>
               </div>
             )}
-            <div className="ft-imgrow">
+            <KCheck label="이미지 없는 카드 (이름·나이만)" checked={!!person.noImg} onChange={v => patch({ noImg: v })} />
+            {!person.noImg && <div className="ft-imgrow">
               <PersonThumb img={person.img} />
               <label className="btn btn-ghost" style={{ cursor: 'var(--cur-pointer,pointer)' }}>
                 ↑ 이미지
                 <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
               {person.img && <button type="button" className="btn btn-ghost" onClick={() => patch({ img: undefined })}>제거</button>}
-            </div>
+            </div>}
             <label className="k-label">이름<KInput value={person.name} onChange={e => patch({ name: e.target.value })} /></label>
             <label className="k-label">나이 / 표기<KInput placeholder="예: 42세 · 30세(36년 전 사망)" value={person.age ?? ''} onChange={e => patch({ age: e.target.value })} /></label>
             <div>
@@ -263,6 +267,10 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
                   <p className="hint" style={{ margin: '4px 0 0' }}>얇은 선 테두리 · 위 색으로 조절 (굵은 테두리는 체크)</p>
                 </>
               )}
+            </div>
+            <div>
+              <KCheck label="이 인물만 다른 배경색" checked={!!person.bg} onChange={v => patch({ bg: v ? tree.cardBg ?? '#f3ecff' : undefined })} />
+              {person.bg && <div className="ft-colors"><ColorField value={person.bg} onChange={v => patch({ bg: v })} /></div>}
             </div>
             <label className="k-label">주석 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>(마우스를 올리면 말풍선으로)</span>
               <KTextarea maxRows={8} style={{ minHeight: 70 }} value={person.note ?? ''} onChange={e => patch({ note: e.target.value })} />
