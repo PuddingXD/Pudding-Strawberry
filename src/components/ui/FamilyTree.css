@@ -54,3 +54,10 @@
   .ft-ed{grid-template-columns:minmax(0,1fr)}
   .ft-side{position:static;max-height:none}
 }
+
+/* 이미지 조절 (우클릭 팝업 · 편집 패널) */
+.ft-imgmenu{position:fixed;z-index:3100;width:236px;background:#fff;color:#222;border:1.5px solid var(--accent);border-radius:12px;box-shadow:0 6px 22px rgba(0,0,0,.22);padding:12px 14px}
+.ft-adj{display:grid;gap:7px}
+.ft-rng{display:grid;grid-template-columns:34px 1fr 38px;gap:6px;align-items:center;font-size:11.5px}
+.ft-rng em{font-style:normal;text-align:right;color:#777;font-size:11px}
+.ft-rng input{width:100%;min-width:0;accent-color:var(--accent)}

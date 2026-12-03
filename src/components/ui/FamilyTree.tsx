@@ -18,9 +18,13 @@ import {
 const PAD = 24;   // 좌우 여백 (px, 화면 기준)
 const TOP = 12;   // 첫 줄 위 여백 (캔버스 기준)
 
-function PersonImg({ img }: { img?: string }) {
-  const url = useBlobUrl(img);
-  return <div className="im">{url && <img src={url} alt="" draggable={false} />}</div>;
+function imgStyle(p: FtPerson): React.CSSProperties {
+  const x = p.imgX ?? 50, y = p.imgY ?? 0, z = p.imgZ ?? 1;
+  return { objectPosition: `${x}% ${y}%`, transformOrigin: `${x}% ${y}%`, transform: z !== 1 ? `scale(${z})` : undefined };
+}
+function PersonImg({ p }: { p: FtPerson }) {
+  const url = useBlobUrl(p.img);
+  return <div className="im">{url && <img src={url} alt="" draggable={false} style={imgStyle(p)} />}</div>;
 }
 
 /** 가계도 이름 — 최상단 가운데 */
@@ -39,10 +43,11 @@ export function FtTitle({ tree }: { tree: FamilyTree }) {
   );
 }
 
-export function FamilyTreeView({ tree, selectedId, onSelect }: {
+export function FamilyTreeView({ tree, selectedId, onSelect, onContext }: {
   tree: FamilyTree;
   selectedId?: string | null;
   onSelect?: (pid: string) => void;   // 있으면 편집용 — 카드를 누르면 선택
+  onContext?: (pid: string, x: number, y: number) => void;   // 카드 우클릭 (이미지 조절)
 }) {
   const lay = useMemo(() => layoutTree(tree), [tree]);
   const vpRef = useRef<HTMLDivElement>(null);
@@ -112,14 +117,15 @@ export function FamilyTreeView({ tree, selectedId, onSelect }: {
                 return (
                   <div key={p.id}
                     className={`ft-card${p.noImg ? ' noimg' : ''}${onSelect ? ' edit' : ''}${selectedId === p.id ? ' sel' : ''}`}
-                    style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: FT_H, background: p.bg ?? tree.cardBg ?? FT_BG }}
+                    style={{ ['--c' as string]: p.thin !== false ? p.thinColor ?? FT_THIN : p.color, ['--bw' as string]: p.thin !== false ? '1px' : '3px', left: c.x, top: c.y + TOP, height: c.h, background: p.bg ?? tree.cardBg ?? FT_BG }}
+                    onContextMenu={onContext && p.img && !p.noImg ? e => { e.preventDefault(); onContext(p.id, e.clientX, e.clientY); } : undefined}
                     onMouseEnter={e => { if (canHover) showTip(e, p); }}
                     onMouseLeave={() => setTip(t => (t?.id === p.id ? null : t))}
                     onClick={e => {
                       onSelect?.(p.id);
                       if (!canHover) { if (tip?.id === p.id) setTip(null); else showTip(e, p); }
                     }}>
-                    {!p.noImg && <PersonImg img={p.img} />}
+                    {!p.noImg && <PersonImg p={p} />}
                     <div className="nm" style={p.hl ? { background: p.hlColor ?? FT_HL[0], color: textOn(p.hlColor ?? FT_HL[0]) } : undefined}>{p.name}</div>
                     <div className="ag">{p.age}</div>
                   </div>
@@ -148,6 +154,13 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
   const found = sel ? findPerson(tree.roots, sel) : null;
   const person = found ? (found.slot === 'a' ? found.node.a : found.slot === 'b' ? found.node.b ?? null : found.node.side?.p ?? null) : null;
   const isSide = found?.slot === 's';   // 옆 자녀 — 말단이라 배우자·자녀·형제를 붙일 수 없다
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as HTMLElement)?.closest?.('.ft-imgmenu')) setMenu(null); };
+    window.addEventListener('mousedown', close); window.addEventListener('keydown', close); window.addEventListener('scroll', close, true);
+    return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', close); window.removeEventListener('scroll', close, true); };
+  }, [menu]);
   const set = (p: Partial<FamilyTree>) => onChange({ ...tree, ...p });
   const patch = (p: Partial<FtPerson>) => { if (person) onChange({ ...tree, roots: patchPerson(tree.roots, person.id, p) }); };
 
@@ -206,10 +219,10 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
           </span>
           <span className="k-label" style={{ margin: '0 0 0 8px' }}>카드 배경(전체)</span>
           <ColorField value={tree.cardBg ?? FT_BG} onChange={v => set({ cardBg: v })} />
-          {tree.cardBg && tree.cardBg !== FT_BG && <button type="button" className="btn btn-ghost" style={{ height: 28, padding: '0 10px', fontSize: 11 }} onClick={() => set({ cardBg: undefined })}>흰색으로</button>}
+          {tree.cardBg && tree.cardBg !== FT_BG && <button type="button" className="btn btn-ghost" style={{ height: 28, padding: '0 10px', fontSize: 11 }} onClick={() => set({ cardBg: undefined })}>기본색으로</button>}
           <button type="button" className="btn btn-dark" style={{ marginLeft: 'auto', height: 30, padding: '0 14px', fontSize: 11.5 }} onClick={addRoot}>＋ 인물 추가</button>
         </div>
-        <FamilyTreeView tree={tree} selectedId={sel} onSelect={setSel} />
+        <FamilyTreeView tree={tree} selectedId={sel} onSelect={setSel} onContext={(id, x, y) => { setSel(id); setMenu({ x, y }); }} />
       </div>
 
       <aside className="ft-side">
@@ -242,6 +255,7 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
               </label>
               {person.img && <button type="button" className="btn btn-ghost" onClick={() => patch({ img: undefined })}>제거</button>}
             </div>}
+            {!person.noImg && person.img && <ImgAdjust p={person} patch={patch} />}
             <label className="k-label">이름<KInput value={person.name} onChange={e => patch({ name: e.target.value })} /></label>
             <label className="k-label">나이 / 표기<KInput placeholder="예: 42세 · 30세(36년 전 사망)" value={person.age ?? ''} onChange={e => patch({ age: e.target.value })} /></label>
             <div>
@@ -278,7 +292,31 @@ export function FamilyTreeEditor({ tree, onChange }: { tree: FamilyTree; onChang
           </>
         )}
       </aside>
+      {menu && person?.img && !person.noImg && typeof document !== 'undefined' && createPortal(
+        <div className="ft-imgmenu" style={{ left: Math.min(menu.x, window.innerWidth - 250), top: Math.min(menu.y, window.innerHeight - 190) }} onContextMenu={e => e.preventDefault()}>
+          <ImgAdjust p={person} patch={patch} />
+        </div>,
+        document.body,
+      )}
       {del.element}
+    </div>
+  );
+}
+
+/** 이미지 확대·축소 / 위치 조절 (카드 우클릭 팝업 · 인물 편집 패널 공용) */
+function ImgAdjust({ p, patch }: { p: FtPerson; patch: (v: Partial<FtPerson>) => void }) {
+  const row = (label: string, val: number, min: number, max: number, step: number, key: 'imgZ' | 'imgX' | 'imgY', show: string) => (
+    <label className="ft-rng"><span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={val} onChange={e => patch({ [key]: Number(e.target.value) } as Partial<FtPerson>)} />
+      <em>{show}</em></label>
+  );
+  const z = p.imgZ ?? 1, x = p.imgX ?? 50, y = p.imgY ?? 0;
+  return (
+    <div className="ft-adj">
+      {row('확대', z, 0.5, 4, 0.05, 'imgZ', `${Math.round(z * 100)}%`)}
+      {row('좌우', x, 0, 100, 1, 'imgX', `${x}`)}
+      {row('상하', y, 0, 100, 1, 'imgY', `${y}`)}
+      <button type="button" className="btn btn-ghost" style={{ height: 26, fontSize: 11, padding: '0 10px' }} onClick={() => patch({ imgZ: undefined, imgX: undefined, imgY: undefined })}>초기화</button>
     </div>
   );
 }

@@ -18,6 +18,9 @@ export interface FtPerson {
   hl?: boolean;        // 이름칸 배경 강조
   hlColor?: string;
   bg?: string;         // 이 인물만 카드 배경색 (없으면 가계도 전체 배경색)
+  imgZ?: number;       // 이미지 확대 배율 (1 = 칸에 꽉 채움)
+  imgX?: number;       // 이미지 기준 위치 % (0~100, 기본 50)
+  imgY?: number;       // 기본 0 = 위쪽 기준
   noImg?: boolean;     // 이미지 칸 없이 이름·나이만 보이는 카드
 }
 /** 옆 자녀 — 아래 줄이 아니라 부모와 같은 줄 왼쪽/오른쪽에 짧은 직선으로 이어 놓는 자녀 (한 칸에 한 명, 말단) */
@@ -43,7 +46,7 @@ export const TREE_MARK = '<p>가계도</p>';
 
 export const FT_COLORS = ['#1f5fd1', '#b3202a', '#f2b800', '#1d5a6b', '#2f5a24', '#7b4ab0', '#444444'];
 export const FT_THIN = '#2b2b2b';
-export const FT_BG = '#ffffff';
+export const FT_BG = '#faf6ec';   // 기본 카드 배경 — 살짝 미색
 export const FT_HL = ['#b9a5dd', '#9fc5c8', '#444444', '#cccccc', '#f4b6c8'];
 
 export const emptyTree = (): FamilyTree => ({ title: '', titleSize: 44, dir: 'down', roots: [] });
@@ -120,8 +123,8 @@ export function moveNode(nodes: FtNode[], nodeId: string, d: -1 | 1): FtNode[] {
 }
 
 /* ---------- 배치 ---------- */
-export const FT_W = 112, FT_H = 146, FT_CG = 18, FT_GAP = 22, FT_ROOT_GAP = 48, FT_VG = 78;
-export interface FtCard { person: FtPerson; nodeId: string; x: number; y: number }
+export const FT_W = 112, FT_H = 146, FT_CG = 18, FT_GAP = 22, FT_ROOT_GAP = 48, FT_VG = 78, FT_NH = 60;   // FT_NH: 이름만 있는 카드의 높이
+export interface FtCard { person: FtPerson; nodeId: string; x: number; y: number; h: number }
 export interface FtLine { x1: number; y1: number; x2: number; y2: number }
 export interface FtLayout { w: number; h: number; cards: FtCard[]; lines: FtLine[] }
 
@@ -146,6 +149,8 @@ export function layoutTree(t: FamilyTree): FtLayout {
   const up = t.dir === 'up';
   const yOf = (d: number) => (up ? maxD - d : d) * (FT_H + FT_VG);
   const cards: FtCard[] = [], lines: FtLine[] = [];
+  const ph = (p: FtPerson) => (p.noImg ? FT_NH : FT_H);
+  const off = (p: FtPerson) => (FT_H - ph(p)) / 2;   // 이름만 카드는 줄 한가운데에 둔다
   const link = new Map<string, number>();   // 칸 id → 자녀로 내려가는 선의 x
 
   const place = (n: FtNode, x: number, d: number) => {
@@ -163,14 +168,14 @@ export function layoutTree(t: FamilyTree): FtLayout {
       const lo = Math.ceil(x + e.lr), hi = Math.floor(x + w - e.rr - ow);
       ax = hi >= lo ? Math.min(hi, Math.max(lo, Math.round(want))) : Math.round(want);
     }
-    cards.push({ person: n.a, nodeId: n.id, x: ax, y });
+    cards.push({ person: n.a, nodeId: n.id, x: ax, y: y + off(n.a), h: ph(n.a) });
     if (n.b) {
-      cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y });
+      cards.push({ person: n.b, nodeId: n.id, x: ax + FT_W + FT_CG, y: y + off(n.b), h: ph(n.b) });
       lines.push({ x1: ax + FT_W, y1: y + FT_H / 2, x2: ax + FT_W + FT_CG, y2: y + FT_H / 2 });
     }
     if (n.side) {   // 옆 자녀 — 같은 줄, 짧은 직선으로 이음
       const sx = n.side.at === 'left' ? ax - SIDE : ax + ow + FT_CG;
-      cards.push({ person: n.side.p, nodeId: n.id, x: sx, y });
+      cards.push({ person: n.side.p, nodeId: n.id, x: sx, y: y + off(n.side.p), h: ph(n.side.p) });
       lines.push(n.side.at === 'left'
         ? { x1: sx + FT_W, y1: y + FT_H / 2, x2: ax, y2: y + FT_H / 2 }
         : { x1: ax + ow, y1: y + FT_H / 2, x2: sx, y2: y + FT_H / 2 });
@@ -179,13 +184,13 @@ export function layoutTree(t: FamilyTree): FtLayout {
     link.set(n.id, lx);   // 정수 좌표 — 선·카드가 번지지 않게
     if (k.length) {
       const bus = up ? y - FT_VG / 2 : y + FT_H + FT_VG / 2;
-      const from = n.b ? y + FT_H / 2 : up ? y : y + FT_H;
+      const from = n.b ? y + FT_H / 2 : up ? y + off(n.a) : y + off(n.a) + ph(n.a);
       const cy = yOf(d + 1);
       const xs = k.map(c => link.get(c.id) ?? 0);
       lines.push({ x1: lx, y1: from, x2: lx, y2: bus });
       lines.push({ x1: Math.min(lx, ...xs), y1: bus, x2: Math.max(lx, ...xs), y2: bus });
       k.forEach((c, i) => {
-        const near = c.b ? cy + FT_H / 2 : up ? cy + FT_H : cy;   // 부부 칸은 두 사람 사이 이음선까지
+        const near = c.b ? cy + FT_H / 2 : up ? cy + off(c.a) + ph(c.a) : cy + off(c.a);   // 부부 칸은 두 사람 사이 이음선까지
         lines.push({ x1: xs[i], y1: bus, x2: xs[i], y2: near });
       });
     }
