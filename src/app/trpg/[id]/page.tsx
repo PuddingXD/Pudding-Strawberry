@@ -173,6 +173,10 @@ function TrpgDetailInner() {
   // (널 오리진 샌드박스라 바깥은 프레임 문서를 직접 못 만진다). 원본이 없는 로그(파일·직접 작성)는 발화 단위가 없어 본문 글을 그대로 고치는 칸
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false); editingRef.current = editing;
+  // 화면에서 바로 고치기 (HTML 본문, 오탈자용) — 프레임 안을 글 쓰듯 고친다. false면 HTML 코드 칸
+  const [codeMode, setCodeMode] = useState(false);
+  const freeRef = useRef(false);
+  const freeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [eBody, setEBody] = useState('');
   const [saving, setSaving] = useState(false);
   /** 발화 하나 수정·추가 창 — i는 원본 발화 번호(data-i), insert면 그 아래에 */
@@ -180,6 +184,7 @@ function TrpgDetailInner() {
   const [msgDel, setMsgDel] = useState<number | null>(null);
   const toggleEdit = () => {
     if (editing) { setEditing(false); return; }
+    setCodeMode(false);
     if (!bd?.src) setEBody(bodyText ?? '');
     // 이 기능 전에 그린 본문에는 발화 번호(data-i)가 없다 — 켜는 김에 원본 발화로 한 번 다시 그려 저장 (같은 내용, 번호만 붙는다)
     else if (bd.src.fmt === 'html' && bodyText && !/ data-i="/.test(bodyText)) void commitSrc(bd.src);
@@ -187,9 +192,12 @@ function TrpgDetailInner() {
   };
   /** 프레임에 편집모드 켜짐/꺼짐 알리기 — 토글할 때와 문서가 새로 뜰 때(onFrameLoad) */
   const sendEditMode = () => {
-    try { frameRef.current?.contentWindow?.postMessage({ __logEditMode: editingRef.current && !!bd?.src }, '*'); } catch { /* 무시 */ }
+    try {
+      frameRef.current?.contentWindow?.postMessage({ __logEditMode: editingRef.current && !!bd?.src }, '*');
+      frameRef.current?.contentWindow?.postMessage({ __logFree: editingRef.current && freeRef.current }, '*');
+    } catch { /* 무시 */ }
   };
-  useEffect(() => { sendEditMode(); }, [editing, bd?.src]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { sendEditMode(); }, [editing, codeMode, bd?.src]);   // eslint-disable-line react-hooks/exhaustive-deps
   /** 본문 문서 갈아 끼우기 (+ 목록 문서 일부) — 편집모드는 그대로 두고 본문만 다시 로드한다 */
   const saveBodyPatch = (patch: Partial<TrpgLogBody>, logPatch: Partial<TrpgLog>) => {
     if (!l) return;
@@ -231,6 +239,27 @@ function TrpgDetailInner() {
       saveBodyPatch({ ...(await saveLogBody(eBody)) }, {});
       setEditing(false);
       toast('본문을 저장했습니다');
+    } finally {
+      setSaving(false);
+    }
+  };
+  /** 화면에서 직접 고친 HTML 저장 — 프레임에 현재 문서를 달라고 하고, 답이 오면(__logFreeHtml) 저장 */
+  const saveFree = () => {
+    if (saving) return;
+    setSaving(true);
+    try { frameRef.current?.contentWindow?.postMessage({ __logFreeGet: true }, '*'); } catch { /* 아래 시간 초과로 처리 */ }
+    if (freeTimerRef.current) clearTimeout(freeTimerRef.current);
+    freeTimerRef.current = setTimeout(() => { setSaving(false); toast('본문을 가져오지 못했습니다 — 다시 시도해 주세요'); }, 5000);
+  };
+  const freeSaveRef = useRef<(h: string | null) => void>(() => {});
+  freeSaveRef.current = async (h) => {
+    if (freeTimerRef.current) { clearTimeout(freeTimerRef.current); freeTimerRef.current = null; }
+    if (!l) return;
+    if (typeof h !== 'string' || !h.trim()) { setSaving(false); toast('본문을 가져오지 못했습니다 — 다시 시도해 주세요'); return; }
+    try {
+      saveBodyPatch({ ...(await saveLogBody(h)) }, {});
+      setEditing(false);
+      toast('저장했습니다');
     } finally {
       setSaving(false);
     }
@@ -382,6 +411,8 @@ function TrpgDetailInner() {
       // 편집모드 — 프레임 안에서 고른 발화 동작 (커플홈)
       const ed = (e.data as { __logEdit?: { action?: unknown; i?: unknown } })?.__logEdit;
       if (ed && typeof ed.action === 'string' && typeof ed.i === 'number') { editActRef.current(ed.action, ed.i); return; }
+      const fh = (e.data as { __logFreeHtml?: unknown })?.__logFreeHtml;
+      if (fh !== undefined) { freeSaveRef.current(typeof fh === 'string' ? fh : null); return; }
       const h = (e.data as { __logH?: unknown })?.__logH;
       if (typeof h === 'number' && isFinite(h) && frameRef.current) {
         // scrollHeight는 최소한 뷰포트(=현재 iframe 높이)만큼 보고되므로 여기에 여백을
@@ -566,14 +597,35 @@ if(!on){hide();if(tools&&tools.parentNode)tools.parentNode.removeChild(tools)}}}
 .lg-tools button.danger:hover,.lg-menu button.danger:hover{background:rgba(200,60,60,.1);color:#b23a3a}
 .lg-menu{position:absolute;z-index:99;display:flex;flex-direction:column;background:#fff;border:1px solid #d9dbe0;border-radius:9px;padding:4px;box-shadow:0 6px 18px rgba(0,0,0,.15);min-width:132px}
 .lg-menu button{text-align:left;padding:7px 10px;font-size:12px}
+</style><script>
+// 화면에서 바로 고치기 — 바깥이 {__logFree:true}를 보내면 문서 전체를 글 쓰듯 고칠 수 있게 하고(designMode),
+// {__logFreeGet:true}를 받으면 주입한 것들(data-lg-x)을 뺀 문서 HTML을 {__logFreeHtml}로 돌려준다
+(function(){
+window.addEventListener('message',function(e){var d=e.data||{};
+if(typeof d.__logFree==='boolean'){try{document.designMode=d.__logFree?'on':'off'}catch(x){}document.documentElement.classList.toggle('lg-free',d.__logFree)}
+if(d.__logFreeGet){var out=null;try{var c=document.documentElement.cloneNode(true);
+var xs=c.querySelectorAll('[data-lg-x]');for(var i=0;i<xs.length;i++)xs[i].parentNode.removeChild(xs[i]);
+c.classList.remove('lg-free');c.classList.remove('lg-edit');if(!c.getAttribute('class'))c.removeAttribute('class');
+c.style.removeProperty('overflow-y');c.style.removeProperty('overflow-x');if(!c.getAttribute('style'))c.removeAttribute('style');
+out='<!DOCTYPE html>'+c.outerHTML}catch(x2){out=null}
+parent.postMessage({__logFreeHtml:out},'*')}});
+})();
+</scr${''}ipt><style>
+html.lg-free body{outline:2px dashed ${accent};outline-offset:-2px;cursor:text}
 </style>`;
+  // 주입한 태그에 표시를 달아 둔다 — 화면에서 고친 문서를 저장할 때 이것들만 걷어 낸다
+  const injectM = inject.replace(/<(script|style)>/g, '<$1 data-lg-x>').replace('<meta charset="utf-8">', '<meta charset="utf-8" data-lg-x>');
   /** 주입 위치 — <!DOCTYPE ...> 가 있으면 그 **바로 뒤**에, 없으면 doctype을 만들어 앞에.
    *  표준 모드를 지켜야 body 높이가 진짜 내용 높이가 된다 (위 주석 참조) */
   const buildDoc = (doc: string) => {
     const dt = /^\s*<!doctype[^>]*>/i.exec(doc);
-    return dt ? doc.slice(0, dt[0].length) + inject + doc.slice(dt[0].length) : `<!DOCTYPE html>${inject}${doc}`;
+    return dt ? doc.slice(0, dt[0].length) + injectM + doc.slice(dt[0].length) : `<!DOCTYPE html>${injectM}${doc}`;
   };
   const srcDoc = buildDoc(sidedBody);
+  // 화면에서 바로 고치기 — HTML 본문이고 스크립트가 없을 때만 (스크립트가 그리는 로그는 저장하면 내용이 겹쳐 그려진다 → 코드 칸)
+  const canFree = html && !/<script[\s>]/i.test(body);
+  const freeEdit = editing && !bd?.src && canFree && !codeMode;
+  freeRef.current = freeEdit;
   // 텍스트 모양으로 저장된 역극 로그도 편집모드에서는 임시로 대본 모양 HTML로 그려 발화 단위로 고칠 수 있게 (저장은 텍스트 그대로)
   const editDoc = editing && bd?.src && !html
     ? buildDoc(rpLogHtml({ title: l.title, sub: l.withText }, bd.src.msgs, srcChars.viewChars,
@@ -652,12 +704,24 @@ if(!on){hide();if(tools&&tools.parentNode)tools.parentNode.removeChild(tools)}}}
         )}
         {/* 상단 이미지·영상이 없어도 제목과 본문(HTML 포함) 사이에 한 줄 간격 (v2.1 사용자 요청) */}
         {!topUrl && <div aria-hidden style={{ height: '1.1em' }} />}
-        {editing && !bd?.src ? (
+        {freeEdit ? (
+          /* 원본 발화가 없는 HTML 로그 — 보이는 화면 위에서 바로 오탈자를 고친다 (엔터·지우기 그대로) */
+          <>
+            <div className="lsrc-bar" style={{ marginBottom: 10 }}>
+              <button className="btn btn-dark" disabled={saving} onClick={saveFree}>{saving ? '저장 중…' : 'SAVE'}</button>
+              <button className="btn btn-ghost" disabled={saving} onClick={() => setEditing(false)}>CANCEL</button>
+              <button className="btn btn-ghost" disabled={saving} onClick={() => { setEBody(bodyText ?? ''); setCodeMode(true); }}>코드로 고치기</button>
+              <small className="hint" style={{ margin: 0 }}>점선 안 본문을 글 쓰듯 바로 고칠 수 있습니다 (엔터·지우기 가능) — 다 고쳤으면 SAVE</small>
+            </div>
+            <LogFrame frameRef={frameRef} html={srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
+          </>
+        ) : editing && !bd?.src ? (
           /* 원본 발화가 없는 로그(파일·직접 작성) — 본문 글을 그대로 고친다 */
           <div className="lsrc-wrap">
             <div className="lsrc-bar">
               <button className="btn btn-dark" disabled={saving} onClick={saveRawBody}>{saving ? '저장 중…' : 'SAVE'}</button>
               <button className="btn btn-ghost" disabled={saving} onClick={() => setEditing(false)}>CANCEL</button>
+              {canFree && <button className="btn btn-ghost" disabled={saving} onClick={() => setCodeMode(false)}>화면에서 고치기</button>}
               <small className="hint" style={{ margin: 0 }}>
                 {html ? 'HTML 원문을 그대로 고칩니다 — 이 로그는 원본 발화가 없어 발화 단위로는 고칠 수 없습니다' : '본문을 그대로 고칩니다'}
               </small>
