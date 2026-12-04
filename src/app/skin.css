@@ -387,8 +387,8 @@
    굵기 = --ow (상하좌우) · --od (대각선, 약 --ow의 0.7배) — 굵기를 바꿀 땐 두 값을 같이 */
 .tix-in{position:absolute;inset:0;
   --ticket-outline:color-mix(in srgb,var(--accent) 40%,#f3ece9);   /* 예전 얇은 선(--b-line = 포인트색 38% 반투명)이 페이지 위에서 보이던 색과 같게. 반투명을 8겹 쌓으면 진해지므로 불투명 색으로 미리 섞음 */
-  --ow:2px;
-  --od:1.4px;
+  --ow:1px;
+  --od:.7px;
   filter:drop-shadow(var(--ow) 0 0 var(--ticket-outline))
     drop-shadow(calc(var(--ow) * -1) 0 0 var(--ticket-outline))
     drop-shadow(0 var(--ow) 0 var(--ticket-outline))
