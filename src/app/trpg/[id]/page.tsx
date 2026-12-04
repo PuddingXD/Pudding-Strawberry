@@ -44,6 +44,7 @@ function LogFrame({ frameRef, html, title, onFrameLoad }: {
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   return (
     <iframe
+      key={url}   /* 주소가 바뀌면 iframe을 새로 만든다 — src만 바꾸면 안쪽 이동 기록이 뒤로가기에 쌓여, 폐기된 옛 Blob 주소로 돌아가 "파일을 찾을 수 없어요"가 뜬다 */
       ref={frameRef}
       className="log-frame"
       sandbox="allow-scripts"
