@@ -601,10 +601,29 @@ if(!on){hide();if(tools&&tools.parentNode)tools.parentNode.removeChild(tools)}}}
 // 화면에서 바로 고치기 — 바깥이 {__logFree:true}를 보내면 문서 전체를 글 쓰듯 고칠 수 있게 하고(designMode),
 // {__logFreeGet:true}를 받으면 주입한 것들(data-lg-x)을 뺀 문서 HTML을 {__logFreeHtml}로 돌려준다
 (function(){
+var free=false,bar=null,cur=null;
+// 이미지 크기(%) 조절 — 고치는 중에 이미지를 누르면 위쪽에 작은 막대(슬라이더·버튼)가 뜬다. 막대는 data-lg-x라 저장에는 들어가지 않는다
+function hideBar(){if(bar&&bar.parentNode)bar.parentNode.removeChild(bar);bar=null;if(cur){cur.classList.remove('lg-sel');if(!cur.getAttribute('class'))cur.removeAttribute('class');cur=null}}
+function pct(im){var p=im.parentNode;while(p&&p.nodeType===1&&!(p.clientWidth>0))p=p.parentNode;var pw=(p&&p.clientWidth)||document.documentElement.clientWidth||1;return Math.max(5,Math.min(100,Math.round(im.getBoundingClientRect().width/pw*100)))}
+function setW(im,v){v=Math.max(5,Math.min(100,Math.round(v)));im.style.width=v+'%';im.style.height='auto';im.removeAttribute('width');im.removeAttribute('height');return v}
+function showBar(im){hideBar();cur=im;im.classList.add('lg-sel');
+bar=document.createElement('div');bar.className='lg-imgbar';bar.setAttribute('data-lg-x','');bar.setAttribute('contenteditable','false');
+var lab=document.createElement('span');lab.textContent='크기';
+var rg=document.createElement('input');rg.type='range';rg.min=5;rg.max=100;rg.step=5;rg.value=pct(im);
+var val=document.createElement('span');val.style.minWidth='34px';val.style.textAlign='right';val.textContent=rg.value+'%';
+rg.oninput=function(){val.textContent=setW(im,+rg.value)+'%'};
+function btn(txt,fn){var b=document.createElement('button');b.type='button';b.textContent=txt;b.onmousedown=function(ev){ev.preventDefault()};b.onclick=function(ev){ev.preventDefault();ev.stopPropagation();fn()};return b}
+function go(v){rg.value=setW(im,v);val.textContent=rg.value+'%'}
+bar.appendChild(lab);bar.appendChild(btn('−',function(){go(+rg.value-5)}));bar.appendChild(rg);bar.appendChild(btn('＋',function(){go(+rg.value+5)}));bar.appendChild(val);
+bar.appendChild(btn('원본',function(){im.style.removeProperty('width');im.style.removeProperty('height');if(!im.getAttribute('style'))im.removeAttribute('style');rg.value=pct(im);val.textContent=rg.value+'%'}));
+document.body.appendChild(bar);
+var r=im.getBoundingClientRect();bar.style.left=Math.max(4,r.left+window.pageXOffset+6)+'px';bar.style.top=(r.top+window.pageYOffset+6)+'px'}
+document.addEventListener('mousedown',function(e){if(!free)return;if(bar&&bar.contains(e.target))return;if(e.target&&e.target.tagName==='IMG')showBar(e.target);else hideBar()},true);
 window.addEventListener('message',function(e){var d=e.data||{};
-if(typeof d.__logFree==='boolean'){try{document.designMode=d.__logFree?'on':'off'}catch(x){}document.documentElement.classList.toggle('lg-free',d.__logFree)}
+if(typeof d.__logFree==='boolean'){free=d.__logFree;if(!free)hideBar();try{document.designMode=d.__logFree?'on':'off'}catch(x){}document.documentElement.classList.toggle('lg-free',d.__logFree)}
 if(d.__logFreeGet){var out=null;try{var c=document.documentElement.cloneNode(true);
 var xs=c.querySelectorAll('[data-lg-x]');for(var i=0;i<xs.length;i++)xs[i].parentNode.removeChild(xs[i]);
+var ss=c.querySelectorAll('.lg-sel');for(var j=0;j<ss.length;j++){ss[j].classList.remove('lg-sel');if(!ss[j].getAttribute('class'))ss[j].removeAttribute('class')}
 c.classList.remove('lg-free');c.classList.remove('lg-edit');if(!c.getAttribute('class'))c.removeAttribute('class');
 c.style.removeProperty('overflow-y');c.style.removeProperty('overflow-x');if(!c.getAttribute('style'))c.removeAttribute('style');
 out='<!DOCTYPE html>'+c.outerHTML}catch(x2){out=null}
@@ -612,6 +631,12 @@ parent.postMessage({__logFreeHtml:out},'*')}});
 })();
 </scr${''}ipt><style>
 html.lg-free body{outline:2px dashed ${accent};outline-offset:-2px;cursor:text}
+html.lg-free img{cursor:pointer}
+html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
+.lg-imgbar{position:absolute;z-index:99999;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #d9dbe0;border-radius:9px;padding:5px 9px;box-shadow:0 2px 10px rgba(0,0,0,.18);font:12px/1 sans-serif;color:#3c434d;user-select:none;-webkit-user-select:none}
+.lg-imgbar input[type=range]{width:120px;margin:0}
+.lg-imgbar button{border:0;background:transparent;cursor:pointer;font:inherit;padding:4px 7px;border-radius:6px;color:#3c434d}
+.lg-imgbar button:hover{background:#eef0f3}
 </style>`;
   // 주입한 태그에 표시를 달아 둔다 — 화면에서 고친 문서를 저장할 때 이것들만 걷어 낸다
   const injectM = inject.replace(/<(script|style)>/g, '<$1 data-lg-x>').replace('<meta charset="utf-8">', '<meta charset="utf-8" data-lg-x>');
@@ -711,7 +736,7 @@ html.lg-free body{outline:2px dashed ${accent};outline-offset:-2px;cursor:text}
               <button className="btn btn-dark" disabled={saving} onClick={saveFree}>{saving ? '저장 중…' : 'SAVE'}</button>
               <button className="btn btn-ghost" disabled={saving} onClick={() => setEditing(false)}>CANCEL</button>
               <button className="btn btn-ghost" disabled={saving} onClick={() => { setEBody(bodyText ?? ''); setCodeMode(true); }}>코드로 고치기</button>
-              <small className="hint" style={{ margin: 0 }}>점선 안 본문을 글 쓰듯 바로 고칠 수 있습니다 (엔터·지우기 가능) — 다 고쳤으면 SAVE</small>
+              <small className="hint" style={{ margin: 0 }}>점선 안 본문을 글 쓰듯 바로 고칠 수 있습니다 (엔터·지우기 가능). 이미지를 누르면 크기(%)를 조절할 수 있습니다 — 다 고쳤으면 SAVE</small>
             </div>
             <LogFrame frameRef={frameRef} html={srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
           </>
