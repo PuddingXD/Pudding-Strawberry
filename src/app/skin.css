@@ -383,14 +383,27 @@
   /* 그림자는 파인 모양을 따라가도록 drop-shadow로 */
   filter:drop-shadow(0 6px 14px color-mix(in srgb,var(--accent) 22%,transparent));transition:filter .2s,transform .2s}
 .tix:hover,.tix:focus-within{transform:translateY(-3px);filter:drop-shadow(0 12px 22px color-mix(in srgb,var(--accent) 32%,transparent))}
-.tix-in{position:absolute;inset:0}
+/* 마스크로 파낸 모서리·오른쪽 물결의 실제 윤곽을 따라 선을 그린다 (사각 border로는 파인 모양을 못 따라간다).
+   굵기 = --ow (상하좌우) · --od (대각선, 약 --ow의 0.7배) — 굵기를 바꿀 땐 두 값을 같이 */
+.tix-in{position:absolute;inset:0;
+  --ticket-outline:color-mix(in srgb,var(--accent) 40%,#f3ece9);   /* 예전 얇은 선(--b-line = 포인트색 38% 반투명)이 페이지 위에서 보이던 색과 같게. 반투명을 8겹 쌓으면 진해지므로 불투명 색으로 미리 섞음 */
+  --ow:2px;
+  --od:1.4px;
+  filter:drop-shadow(var(--ow) 0 0 var(--ticket-outline))
+    drop-shadow(calc(var(--ow) * -1) 0 0 var(--ticket-outline))
+    drop-shadow(0 var(--ow) 0 var(--ticket-outline))
+    drop-shadow(0 calc(var(--ow) * -1) 0 var(--ticket-outline))
+    drop-shadow(var(--od) var(--od) 0 var(--ticket-outline))
+    drop-shadow(calc(var(--od) * -1) var(--od) 0 var(--ticket-outline))
+    drop-shadow(var(--od) calc(var(--od) * -1) 0 var(--ticket-outline))
+    drop-shadow(calc(var(--od) * -1) calc(var(--od) * -1) 0 var(--ticket-outline))}
 /* 회전 없이 앞/뒷면을 부드럽게 전환한다. 숨긴 면은 클릭·탭되지 않는다. */
-.tix-face{transition:opacity .18s ease,visibility .18s ease}
 .tix-front{opacity:1;visibility:visible}
 .tix-back{opacity:0;visibility:hidden;pointer-events:none}
 .tix:not(.editing):hover .tix-front,.tix:not(.editing):focus-within .tix-front{opacity:0;visibility:hidden;pointer-events:none}
 .tix:not(.editing):hover .tix-back,.tix:not(.editing):focus-within .tix-back{opacity:1;visibility:visible;pointer-events:auto}
 .tix-face{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  transition:opacity .18s ease,visibility .18s ease;
   /* 맨 위 층 = 오른쪽 물결(나머지와 겹치는 부분만 남김) · 아래 네 층 = 네 모서리를 안으로 파기(합침) */
   -webkit-mask:
     radial-gradient(circle at 100% 50%,transparent var(--wave),#000 calc(var(--wave) + .5px)) 0 0/100% calc(var(--wave) * 2.6) repeat-y,
@@ -417,7 +430,6 @@
 .tix-info{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
   padding:clamp(16px,4.4%,28px) calc(clamp(22px,7%,44px) + var(--wave)) clamp(14px,3.6%,22px) clamp(22px,7%,44px);gap:3px;overflow:hidden}
 .tix-top{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;min-height:16px}
-.tix-kind{font-size:calc(11px*var(--fs,1));letter-spacing:.06em;color:var(--faint);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tix-lock{font-size:calc(9.5px*var(--fs,1));padding:1px 8px;border-radius:999px;color:var(--accent);border:1px dashed var(--accent)}
 .tix-info h3{font-family:var(--font-pagetitle,var(--serif));font-size:calc(23px*var(--fs,1));font-weight:800;line-height:1.25;letter-spacing:.02em;
   color:var(--btn-dark-hv,var(--accent));max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -476,16 +488,6 @@
 .page-rel-detail .mini-prof .card-thumbs,
 .page-rel-detail .multi-body > .panel.flush .mrow{border:0}
 /* 자캐 정보 패널의 장식용 구분선 제거. 본문에 직접 넣은 표·구분선은 유지한다. */
-.profile-info .tabnote{border:0;background:transparent;box-shadow:none}
-/* 마스크 처리된 앞/뒷면의 실제 윤곽에 가는 선을 더한다.
-   사각 border가 아니라 잘린 모서리와 오른쪽 물결까지 따라간다. */
-.tix-in{
-  --ticket-outline:var(--b-line,var(--line,#d9dce2));
-  filter:drop-shadow(.6px 0 0 var(--ticket-outline))
-    drop-shadow(-.6px 0 0 var(--ticket-outline))
-    drop-shadow(0 .6px 0 var(--ticket-outline))
-    drop-shadow(0 -.6px 0 var(--ticket-outline));
-}
 /* 리뷰 목록 썸네일은 내용·원본 이미지 비율과 관계없이 16:9 프레임을 유지하고, 같은 줄 카드는 세로 길이를 맞춘다. */
 .rv-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .rv-card{min-width:0;align-self:stretch;display:flex;flex-direction:column}
