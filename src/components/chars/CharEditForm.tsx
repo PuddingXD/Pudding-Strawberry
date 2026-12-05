@@ -60,6 +60,7 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
   const [fontId, setFontId] = useState(initial?.fontId ?? 'serif');
   const [nameSize, setNameSize] = useState(initial?.nameSize ?? 38);   // 상세 큰 이름 크기 (v2.0)
   const [nameBold, setNameBold] = useState(initial?.nameBold ?? true); // 상세 이름 볼드 (v2.0 — 기본 켜짐)
+  const [listNameBold, setListNameBold] = useState(initial?.listNameBold ?? false); // 목록 카드 이름 볼드 — 기본 꺼짐
   const [bodyFontId, setBodyFontId] = useState(initial?.bodyFontId ?? 'default');
   // 한마디 — 대표 아트 위 가운데에 표시 (자관의 한마디와 같은 모양)
   const [quote, setQuote] = useState(initial?.quote ?? '');
@@ -158,6 +159,7 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
       fontId,
       nameSize,
       nameBold,
+      listNameBold,
       bodyFontId,
       thumbClass: initial?.thumbClass ?? '',
       arts: artIds,
@@ -250,14 +252,14 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
         </>}
 
         {/* 한마디 — 대표 아트 위에 가운데 정렬로 표시 */}
-        <label className="k-label" style={{ margin: 0 }}>한마디 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 이름·캐치프레이즈 아래 표시 (비우면 안 보임 · 줄을 바꾸려면 &lt;br&gt; · 색을 안 정하면 대표 테마색을 따라감)</span></label>
+        <label className="k-label" style={{ margin: 0 }}>한마디 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 이름·캐치프레이즈 아래 표시 (비우면 안 보임)</span></label>
         <KInput placeholder="한마디" value={quote} onChange={e => setQuote(e.target.value)} />
         {quote.trim() && (
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="cp-lb">글씨</span>
-            <ColorField value={quoteColor ?? color} onChange={setQuoteColor} />
+            <ColorField value={quoteColor ?? '#d7dae0'} onChange={setQuoteColor} />
             <span className="cp-lb">따옴표</span>
-            <ColorField value={quoteMarkColor ?? color} onChange={setQuoteMarkColor} />
+            <ColorField value={quoteMarkColor ?? '#c96a73'} onChange={setQuoteMarkColor} />
             <span className="cp-lb">크기</span>
             <KStep value={quoteSize} onChange={setQuoteSize} min={6} max={40} step={1} suffix="pt" />
             <span className="cp-lb">폰트</span>
@@ -307,7 +309,7 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
           ))}
         </div>
         <button className="btn btn-ghost" style={addBtn}
-          onClick={() => setColors(l => [...l, { id: newId(), hex: color, label: '' }])}>＋ ADD COLOR</button>
+          onClick={() => setColors(l => [...l, { id: newId(), hex: '#888888', label: '' }])}>＋ ADD COLOR</button>
 
         {/* 기본 소개 본문 — 리치 에디터 */}
         <label className="k-label" style={{ margin: 0 }}>기본 정보 소개 본문</label>
@@ -406,6 +408,8 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
               <KCheck label="Bold" checked={nameBold} onChange={setNameBold} />
               <KStep value={nameSize} onChange={setNameSize} min={6} max={72} step={1} suffix="px" />
             </div>
+            {/* 목록 카드의 이름은 따로 — 폰트가 너무 얇을 때만 켠다 (기본 꺼짐) */}
+            <KCheck label="목록 카드 이름 Bold (폰트가 너무 얇을 때)" checked={listNameBold} onChange={setListNameBold} />
             <p className="hint" style={{ margin: '2px 0 0' }}>본문 폰트 — 프로필 정보·소개 텍스트에 적용</p>
             <KSelect value={bodyFontId} onChange={setBodyFontId}
               options={fonts.map(f => ({

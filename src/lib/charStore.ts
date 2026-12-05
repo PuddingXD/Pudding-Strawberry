@@ -78,6 +78,8 @@ export interface Character {
   nameSize?: number;
   /** 상세 큰 이름 굵게 (v2.0 사용자 요청) — 기본 켜짐. 폰트에 따라 볼드가 안 어울릴 때 끈다 */
   nameBold?: boolean;
+  /** 캐릭터 목록 카드의 이름 굵게 — 기본 꺼짐 (폰트가 너무 얇을 때 켠다) */
+  listNameBold?: boolean;
   bodyFontId?: string;   // 본문 폰트 — 프로필 정보·소개 텍스트
   quote?: string;        // 한마디 — 대표 아트 위 가운데 (자관의 한마디와 같은 모양)
   quoteColor?: string;   // 한마디 글씨색 (미지정: 기본)
@@ -123,6 +125,7 @@ export interface AuCharProfile {
   fontId?: string;
   nameSize?: number;     // 상세 큰 이름 크기 px (v2.0)
   nameBold?: boolean;    // 상세 큰 이름 굵게 (v2.0 사용자 요청 — 폰트에 따라 볼드가 안 어울린다)
+  listNameBold?: boolean; // 목록 카드 이름 굵게 — 기본 꺼짐
   bodyFontId?: string;
 }
 

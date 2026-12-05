@@ -97,7 +97,7 @@ function CharsInner() {
               <div className="nm">
                 {/* 이름은 캐릭터마다 정해 둔 이름 폰트·굵기로 (v2.2 사용자 요청 — 예전엔 기본 폰트로 통일).
                     길면 한 줄에서 …로 자르지 않고 두 줄까지 나눠 보여 준다 (CSS .nm b) */}
-                <CharName name={c.name} fontId={c.fontId} />
+                <CharName name={c.name} fontId={c.fontId} bold={c.listNameBold} />
               </div>
             </NavBox>
           );
