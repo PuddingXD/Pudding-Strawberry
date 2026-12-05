@@ -212,8 +212,9 @@
 }
 /* 긴 이름 — 줄 수 제한 없이 단어 단위로 나눠 전부 보여 준다. 글자 사이도 조금 좁혀 한 줄에 더 들어가게.
    overflow를 숨기지 않는다 — 필기체처럼 위아래로 삐져나오는 폰트가 잘리지 않게 */
-.char-card .nm b{font-size:calc(17px*var(--fs,1)*var(--nk,1));letter-spacing:.08em;line-height:1.6;text-shadow:0 1px 6px rgba(0,0,0,.35);
-  white-space:normal;word-break:keep-all;overflow-wrap:break-word}
+.char-card .nm b{font-size:calc(17px*var(--fs,1)*var(--nk,1));letter-spacing:.08em;line-height:1.4;text-shadow:0 1px 6px rgba(0,0,0,.35);
+  white-space:normal;word-break:keep-all;overflow-wrap:break-word;
+  overflow:visible;text-overflow:clip}   /* globals.css의 overflow:hidden·ellipsis(예전 한 줄 말줄임)를 확실히 끈다 — 이게 남아 있어 필기체 윗부분이 잘렸다 */
 .char-card .cdot{position:absolute;top:10px;right:10px;z-index:3;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.85);pointer-events:none}
 @media (max-width:620px){.char-card .nm{padding:26px 10px 9px}.char-card .nm b{font-size:calc(13px*var(--fs,1)*var(--nk,1));letter-spacing:.06em}}
 
