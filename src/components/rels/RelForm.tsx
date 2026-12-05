@@ -655,16 +655,8 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                   <KInput value={quotes[m.charId] ?? ''}
                     onChange={e => setQuotes(s => ({ ...s, [m.charId]: e.target.value }))}
                     placeholder="한마디 — 비우면 표시하지 않습니다" />
-                  {/* 이름 크기 / 폰트 / 크기 — 한 줄에 */}
+                  {/* 폰트 / 크기 (왼쪽) · 이름 크기 (오른쪽) — 한 줄에 */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px 14px', flexWrap: 'wrap' }}>
-                    <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                      <span className="cp-lb">이름</span>
-                      <KCheck label="Bold" checked={nameBolds[m.charId] ?? true}
-                        onChange={(v: boolean) => setNameBolds(s => ({ ...s, [m.charId]: v }))} />
-                      <KStep value={nameSizes[m.charId] ?? 17}
-                        onChange={(v: number) => setNameSizes(s => ({ ...s, [m.charId]: v }))}
-                        min={10} max={32} step={1} suffix="px" />
-                    </div>
                     <div className="cf-row" style={{ flexWrap: 'nowrap', flex: 1, minWidth: 170 }}>
                       <span className="cp-lb" style={{ whiteSpace: 'nowrap' }}>폰트</span>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -677,6 +669,14 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                       <span className="cp-lb">크기</span>
                       <KStep value={qc?.size ?? 12} min={6} max={40} step={1} suffix="pt"
                         onChange={(v: number) => setQc({ size: v })} />
+                    </div>
+                    <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                      <span className="cp-lb">이름</span>
+                      <KCheck label="Bold" checked={nameBolds[m.charId] ?? true}
+                        onChange={(v: boolean) => setNameBolds(s => ({ ...s, [m.charId]: v }))} />
+                      <KStep value={nameSizes[m.charId] ?? 17}
+                        onChange={(v: number) => setNameSizes(s => ({ ...s, [m.charId]: v }))}
+                        min={10} max={32} step={1} suffix="px" />
                     </div>
                   </div>
                   {/* 히어로 대사 색 (v1.9 사용자 요청) — 글씨색·따옴표색 (직접 헥스 입력 가능) */}
@@ -755,7 +755,7 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
         )}
       </div>
 
-      {/* 우: 기본 · 글꼴 · 보기 · 색/배경 · 공개/권한 — 비슷한 항목끼리 묶음 + 저장 */}
+      {/* 우: 기본 · 글꼴 · 색/배경 · 보기 · 공개/권한 — 비슷한 항목끼리 묶음 + 저장 */}
       <div>
         <div className="panel widget" style={{ marginBottom: 14 }}>
           <h4>기본</h4>
@@ -810,31 +810,6 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
             <p className="hint" style={{ margin: '2px 0 0' }}>본문 폰트 — 카드 소개·타임라인·문답 텍스트에 적용</p>
             <KSelect value={bodyFontId} onChange={setBodyFontId}
               options={fonts.map(f => ({ value: f.id, label: <span style={{ fontFamily: deVarFamily(f.family) }}>{f.name}</span> }))} />
-          </div>
-        </div>
-        <div className="panel widget" style={{ marginBottom: 14 }}>
-          <h4>보기</h4>
-          <div style={{ display: 'grid', gap: 9 }}>
-            {/* 처음 보이는 이미지 (v2.1 사용자 요청) — 전신 / 일러스트. 전신이 하나도 없으면 일러스트만 보인다 */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span className="cp-lb">처음 보이는 이미지{auObj ? ' (이 AU)' : ''}</span>
-              <div className="mini-seg">
-                <button className={illustMode === 'duo' ? 'on' : ''} onClick={() => setIllustMode('duo')}>전신</button>
-                <button className={illustMode === 'one' ? 'on' : ''} onClick={() => setIllustMode('one')}>일러스트</button>
-              </div>
-            </div>
-            {/* 문답 답변 가리기 (v2.0 사용자 요청) — 방문자에게 답변 내용을 안 보이게.
-                자관 전체 설정이라 AU 편집에서는 두지 않는다 */}
-            {!auObj && (
-              <div>
-                <KCheck label="문답 답변 숨기기" checked={qaHide} onChange={setQaHide} />
-                <p className="hint" style={{ margin: '5px 0 0' }}>
-                  관리자와 권한을 받은 회원만 답변을 볼 수 있습니다.
-                  {qaHide && <> 화면에서만 가리는 것이라 완전한 차단은 아닙니다.</>}
-                </p>
-              </div>
-            )}
-
           </div>
         </div>
         <div className="panel widget" style={{ marginBottom: 14 }}>
@@ -978,6 +953,31 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                 )}
               </div>
             )}
+          </div>
+        </div>
+        <div className="panel widget" style={{ marginBottom: 14 }}>
+          <h4>보기</h4>
+          <div style={{ display: 'grid', gap: 9 }}>
+            {/* 처음 보이는 이미지 (v2.1 사용자 요청) — 전신 / 일러스트. 전신이 하나도 없으면 일러스트만 보인다 */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span className="cp-lb">처음 보이는 이미지{auObj ? ' (이 AU)' : ''}</span>
+              <div className="mini-seg">
+                <button className={illustMode === 'duo' ? 'on' : ''} onClick={() => setIllustMode('duo')}>전신</button>
+                <button className={illustMode === 'one' ? 'on' : ''} onClick={() => setIllustMode('one')}>일러스트</button>
+              </div>
+            </div>
+            {/* 문답 답변 가리기 (v2.0 사용자 요청) — 방문자에게 답변 내용을 안 보이게.
+                자관 전체 설정이라 AU 편집에서는 두지 않는다 */}
+            {!auObj && (
+              <div>
+                <KCheck label="문답 답변 숨기기" checked={qaHide} onChange={setQaHide} />
+                <p className="hint" style={{ margin: '5px 0 0' }}>
+                  관리자와 권한을 받은 회원만 답변을 볼 수 있습니다.
+                  {qaHide && <> 화면에서만 가리는 것이라 완전한 차단은 아닙니다.</>}
+                </p>
+              </div>
+            )}
+
           </div>
         </div>
         <div className="panel widget">
