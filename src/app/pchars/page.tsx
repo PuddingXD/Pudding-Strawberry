@@ -63,9 +63,10 @@ function PCharsInner() {
                 <CroppedBlobImg fileRef={c.arts?.[0] ?? c.thumbId} crop={c.thumbCrop} ph={c.thumbClass || 'cool'}
                   label={priv ? '비공개' : '3:4'} />
               </div>
+              {/* 대표 색 점 — 이름 칸을 넓게 쓰도록 이미지 우측 상단으로 */}
+              <i className="cdot" style={{ background: c.color }} />
               <div className="nm">
-                <CharName name={c.name} fontId={c.fontId} bold={c.nameBold} />
-                <i style={{ background: c.color }} />
+                <CharName name={c.name} fontId={c.fontId} />
               </div>
             </NavBox>
           );

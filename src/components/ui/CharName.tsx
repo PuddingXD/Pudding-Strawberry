@@ -27,10 +27,11 @@ export function fontScaleFor(family: string, weight: number): number {
   } catch { return 1; }
 }
 
-export function CharName({ name, fontId, bold }: { name: string; fontId?: string; bold?: boolean }) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function CharName({ name, fontId }: { name: string; fontId?: string; bold?: boolean }) {
   const { familyOf } = useFonts();
   const family = familyOf(fontId);
-  const weight = bold === false ? 400 : 700;
+  const weight = 400;   // 목록 이름은 굵게 하지 않는다 (사용자 확정)
   const [k, setK] = useState(1);
   useEffect(() => {
     if (!family) { setK(1); return; }

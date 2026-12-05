@@ -92,11 +92,12 @@ function CharsInner() {
                 <CroppedBlobImg fileRef={c.arts?.[0] ?? c.thumbId} crop={c.thumbCrop} ph={c.thumbClass}
                   label={priv ? '비공개' : '3:4'} />
               </div>
+              {/* 대표 색 점 — 이름 칸을 넓게 쓰도록 이미지 우측 상단으로 */}
+              <i className="cdot" style={{ background: c.color }} />
               <div className="nm">
                 {/* 이름은 캐릭터마다 정해 둔 이름 폰트·굵기로 (v2.2 사용자 요청 — 예전엔 기본 폰트로 통일).
                     길면 한 줄에서 …로 자르지 않고 두 줄까지 나눠 보여 준다 (CSS .nm b) */}
-                <CharName name={c.name} fontId={c.fontId} bold={c.nameBold} />
-                <i style={{ background: c.color }} />
+                <CharName name={c.name} fontId={c.fontId} />
               </div>
             </NavBox>
           );
