@@ -657,9 +657,9 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                     placeholder="한마디 — 비우면 표시하지 않습니다" />
                   {/* 폰트 / 크기 (왼쪽) · 이름 크기 (오른쪽) — 한 줄에 */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px 14px', flexWrap: 'wrap' }}>
-                    <div className="cf-row" style={{ flexWrap: 'nowrap', flex: 1, minWidth: 170 }}>
+                    <div className="cf-row" style={{ flexWrap: 'nowrap' }}>
                       <span className="cp-lb" style={{ whiteSpace: 'nowrap' }}>폰트</span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ minWidth: 0 }}>
                         <KSelect value={qc?.font ?? ''}
                           onChange={(v: string) => setQc({ font: v })}
                           options={[{ value: '', label: '본문 폰트 따라가기 (굵게)' }, ...fonts.map(f => ({ value: f.id, label: <span style={{ fontFamily: deVarFamily(f.family) }}>{f.name}</span> }))]} />
@@ -670,7 +670,7 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                       <KStep value={qc?.size ?? 12} min={6} max={40} step={1} suffix="pt"
                         onChange={(v: number) => setQc({ size: v })} />
                     </div>
-                    <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                    <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap', marginLeft: 'auto' }}>
                       <span className="cp-lb">이름</span>
                       <KCheck label="Bold" checked={nameBolds[m.charId] ?? true}
                         onChange={(v: boolean) => setNameBolds(s => ({ ...s, [m.charId]: v }))} />

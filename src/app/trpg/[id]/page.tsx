@@ -746,115 +746,23 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
       {editing && <div style={{ marginBottom: 12 }}>{editBar}</div>}
       {/* 본문만 폭 제한 — 헤더는 풀폭 위치 유지 */}
       {/* 카드는 가름선 길이만큼, 글 폭은 그대로 672 (사용자 요청 — .body-card.wide) */}
-      {/* 본문 | 로그 정보 — 정보 열은 「로그 정보」를 누르면 본문 옆(오른쪽)에 열린다 (사용자 요청) */}
+      {/* 본문 | 로그 정보 — 정보 열은 「로그 정보」를 누르면 본문 옆(왼쪽)에 열린다 (사용자 요청) */}
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
-      <div className="panel body-card wide" style={{ padding: 24, ['--bc-in' as string]: '624px' } as React.CSSProperties}>
-        <h2 style={{
-          fontFamily: l.serifTitle ? 'var(--serif)' : "'Noto Serif KR',serif",
-          fontSize: 24, fontWeight: 700,
-          marginBottom: l.catchphrase ? 2 : 18, // 캐치프레이즈가 없으면 본문과 붙지 않게 여백
-          letterSpacing: l.serifTitle ? '.12em' : '.04em',
-        }}>{l.title}</h2>
-        {l.catchphrase && (
-          <p style={{ fontSize: 11.5, color: 'var(--faint)', letterSpacing: '.14em', marginBottom: 16 }}>{/* 목록 티켓에서 줄을 나누려고 넣은 <br>은 여기선 한 줄로 */}{l.catchphrase.replace(/<br\s*\/?>/gi, ' ')}</p>
-        )}
-        {/* 본문 맨 위 이미지·영상 — HTML·글 본문과 별개, 엔터 한 번 친 정도(한 줄)의 간격 — 제목과 사이에도 한 줄 — HTML 본문은 문서 자체 위쪽 여백(약 23px)이 있어 그만큼 더해 이미지 없을 때와 같게 맞춘다 (v2.1 사용자 요청) */}
-        {topUrl && (
-          <div style={{ margin: `${html ? 37 : 14}px 0 1.7em`, textAlign: 'center' }}>
-            {(isVideoRef(bd?.topMediaId) || /\.(mp4|webm|mov|m4v|ogv)$/i.test(bd?.topMediaName ?? ''))
-              ? <video src={topUrl} controls playsInline preload="metadata" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />
-              // eslint-disable-next-line @next/next/no-img-element
-              : <img src={topUrl} alt="" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />}
-          </div>
-        )}
-        {/* 상단 이미지·영상이 없어도 제목과 본문(HTML 포함) 사이에 한 줄 간격 (v2.1 사용자 요청) */}
-        {!topUrl && <div aria-hidden style={{ height: '1.1em' }} />}
-        {freeEdit ? (
-          /* 원본 발화가 없는 HTML 로그 — 보이는 화면 위에서 바로 오탈자를 고친다 (엔터·지우기 그대로) */
-          <LogFrame frameRef={frameRef} html={srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
-        ) : rawEdit ? (
-          /* 원본 발화가 없는 로그(파일·직접 작성) — 본문 글/HTML 코드를 그대로 고친다 */
-          <KTextarea maxRows={40} value={eBody} onChange={ev => setEBody(ev.target.value)}
-            style={{ minHeight: 320, ...(html ? { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 } : {}) }} />
-        ) : viewCode ? (
-          <KTextarea maxRows={40} readOnly value={bodyText ?? ''}
-            style={{ minHeight: 320, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 }} />
-        ) : html || editDoc ? (
-          <LogFrame frameRef={frameRef} html={editDoc ?? srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
-        ) : (
-          body
-            ? <div className="log-plain">{body}</div>
-            : fallbackUrl
-              /* 본문 문서가 없거나 못 읽어도, 보관된 원본 파일이 서버에 있으면 그걸 그대로 보여 준다
-                 (v2.0 포크 제보 — 본문 저장이 실패한 로그도 원본만 있으면 읽을 수 있게).
-                 주입이 없어 높이 자동 맞춤은 안 되지만 기본 높이(65vh) 안에서 스크롤로 읽힌다 */
-              ? (
-                <>
-                  <iframe className="log-frame" sandbox="allow-scripts" src={fallbackUrl} title={l.title} />
-                  <p className="hint" style={{ marginTop: 6 }}>본문 문서를 불러오지 못해 보관된 원본 파일로 표시하고 있습니다 — 수정 화면에서 본문을 다시 저장하면 원래대로 돌아갑니다</p>
-                </>
-              )
-              : (
-                <p className="hint">
-                  {bodyFailed
-                    ? '본문 파일을 불러오지 못했습니다 — 새로고침해도 계속되면 수정 화면에서 본문을 다시 등록해 주세요'
-                    : '본문이 비어 있습니다 — 이전 버전에서 등록된 항목이면 삭제 후 다시 등록해 주세요'}
-                </p>
-              )
-        )}
-        {/* 설명문 없이 원본 파일 다운로드 링크만 (4.3 백업) */}
-        <p className="hint" style={{ marginTop: 10 }}>
-          {origFileId && (
-            /^https?:/.test(origFileId)
-              // 서버에 올라간 파일은 링크로 연다 — fetch로 받으면 버킷 CORS 설정이 필요해진다
-              ? (
-                <a href={origFileId} target="_blank" rel="noreferrer" download={origName}
-                  style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
-                  ⤓ 원본 파일 ({origName})
-                </a>
-              ) : (
-                <span style={{ color: 'var(--accent)', cursor: 'var(--cur-pointer,pointer)', fontWeight: 600 }}
-                  onClick={async () => {
-                    // 이 브라우저에 보관된 원본 파일 (4.3 — 백업 목적)
-                    const b = await getBlob(origFileId);
-                    if (!b) return;
-                    const u = URL.createObjectURL(b);
-                    const a = document.createElement('a');
-                    a.href = u; a.download = origName ?? 'log.txt';
-                    a.click();
-                    URL.revokeObjectURL(u);
-                  }}>
-                  ⤓ 원본 파일 ({origName})
-                </span>
-              )
-          )}
-        </p>
-        {/* 이전글/다음글 — 본문 카드 안 (사용자 요청) */}
-        <PrevNext prev={pnOf(pnb.prev)} next={pnOf(pnb.next)} />
-      </div>
-        </div>
           {editing && eOpen && (
             <div className="panel" style={{ padding: 18, flex: '0 0 340px', maxWidth: '100%', position: 'sticky', top: 12, maxHeight: 'calc(100vh - 24px)', overflowY: 'auto' }}>
         <div style={{ display: 'grid', gap: 9 }}>
+          <KInput placeholder="시나리오 타이틀 (필수)" value={e.title} onChange={ev => setE(s => ({ ...s, title: ev.target.value }))} />
+          <KInput placeholder="캐치프레이즈 (선택 · 티켓에서 줄을 나누려면 <br>)" value={e.catchphrase} onChange={ev => setE(s => ({ ...s, catchphrase: ev.target.value }))} />
+          <KInput placeholder="라이터 (선택)" value={e.writer} onChange={ev => setE(s => ({ ...s, writer: ev.target.value }))} />
+          <KInput placeholder="같이 간 사람 (선택)" value={e.withText} onChange={ev => setE(s => ({ ...s, withText: ev.target.value }))} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <KInput placeholder="시나리오 타이틀 (필수)" value={e.title} onChange={ev => setE(s => ({ ...s, title: ev.target.value }))} />
             {/* № 자리 표시 텍스트 전체를 직접 입력 — 비우면 자동 № 0XX */}
-            <KInput placeholder="№ 표기 (선택 — 비우면 자동)" value={e.noText} onChange={ev => setE(s => ({ ...s, noText: ev.target.value }))}
-              style={{ maxWidth: 200 }} />
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <KInput placeholder="캐치프레이즈 (선택 · 티켓에서 줄을 나누려면 <br>)" value={e.catchphrase} onChange={ev => setE(s => ({ ...s, catchphrase: ev.target.value }))} />
+            <KInput placeholder="№ 표기 (선택 — 비우면 자동)" value={e.noText} onChange={ev => setE(s => ({ ...s, noText: ev.target.value }))} />
             {/* 페이지 주소 별명 (커플홈 사용자 요청 — 무작위 id 대신 /trpg/별명) — id 주소는 계속 열린다 */}
-            <KInput placeholder={`페이지 주소 (비우면 ${l.id})`} value={e.slug} onChange={ev => setE(s => ({ ...s, slug: slugify(ev.target.value) }))}
-              style={{ maxWidth: 220 }} />
+            <KInput placeholder={`페이지 주소 (비우면 ${l.id})`} value={e.slug} onChange={ev => setE(s => ({ ...s, slug: slugify(ev.target.value) }))} />
           </div>
           {/* 태그 (커플홈) — 다른 로그의 태그가 입력 중 아래에 자동완성 */}
-          <TagInput value={e.tags} onChange={v => setE(s => ({ ...s, tags: v }))} suggestions={allTags} placeholder="태그 (Enter로 추가 · 기존 태그는 아래에 자동완성)" />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <KInput placeholder="라이터 (선택)" value={e.writer} onChange={ev => setE(s => ({ ...s, writer: ev.target.value }))} />
-            <KInput placeholder="같이 간 사람 (선택)" value={e.withText} onChange={ev => setE(s => ({ ...s, withText: ev.target.value }))} />
-          </div>
+          <TagInput value={e.tags} onChange={v => setE(s => ({ ...s, tags: v }))} suggestions={allTags} placeholder="태그" />
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <KSelect minWidth={140} value={e.relId} onChange={v => setE(s => ({ ...s, relId: v, auId: 'base' }))}
               options={[{ value: 'none', label: '자관 연동 없음' }, ...rels.map(r => ({ value: r.id, label: r.name }))]} />
@@ -1016,12 +924,95 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
             <button className={bodyDisp === 'text' ? 'on' : ''} onClick={() => setBodyDisp('text')}>글자 그대로</button>
             <button className={bodyDisp === 'html' ? 'on' : ''} onClick={() => setBodyDisp('html')}>HTML로</button>
           </div>
-          <p className="hint" style={{ margin: 0 }}>
-            자동은 내용을 보고 판단합니다 — 직접 쓴 글에 &lt;태그&gt;처럼 보이는 문자가 있으면 HTML로 잘못 볼 수 있으니, 그럴 때 「글자 그대로」를 고르세요.
-          </p>
         </div>
             </div>
           )}
+        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
+      <div className="panel body-card wide" style={{ padding: 24, ['--bc-in' as string]: '624px' } as React.CSSProperties}>
+        <h2 style={{
+          fontFamily: l.serifTitle ? 'var(--serif)' : "'Noto Serif KR',serif",
+          fontSize: 24, fontWeight: 700,
+          marginBottom: l.catchphrase ? 2 : 18, // 캐치프레이즈가 없으면 본문과 붙지 않게 여백
+          letterSpacing: l.serifTitle ? '.12em' : '.04em',
+        }}>{l.title}</h2>
+        {l.catchphrase && (
+          <p style={{ fontSize: 11.5, color: 'var(--faint)', letterSpacing: '.14em', marginBottom: 16 }}>{/* 목록 티켓에서 줄을 나누려고 넣은 <br>은 여기선 한 줄로 */}{l.catchphrase.replace(/<br\s*\/?>/gi, ' ')}</p>
+        )}
+        {/* 본문 맨 위 이미지·영상 — HTML·글 본문과 별개, 엔터 한 번 친 정도(한 줄)의 간격 — 제목과 사이에도 한 줄 — HTML 본문은 문서 자체 위쪽 여백(약 23px)이 있어 그만큼 더해 이미지 없을 때와 같게 맞춘다 (v2.1 사용자 요청) */}
+        {topUrl && (
+          <div style={{ margin: `${html ? 37 : 14}px 0 1.7em`, textAlign: 'center' }}>
+            {(isVideoRef(bd?.topMediaId) || /\.(mp4|webm|mov|m4v|ogv)$/i.test(bd?.topMediaName ?? ''))
+              ? <video src={topUrl} controls playsInline preload="metadata" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />
+              // eslint-disable-next-line @next/next/no-img-element
+              : <img src={topUrl} alt="" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />}
+          </div>
+        )}
+        {/* 상단 이미지·영상이 없어도 제목과 본문(HTML 포함) 사이에 한 줄 간격 (v2.1 사용자 요청) */}
+        {!topUrl && <div aria-hidden style={{ height: '1.1em' }} />}
+        {freeEdit ? (
+          /* 원본 발화가 없는 HTML 로그 — 보이는 화면 위에서 바로 오탈자를 고친다 (엔터·지우기 그대로) */
+          <LogFrame frameRef={frameRef} html={srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
+        ) : rawEdit ? (
+          /* 원본 발화가 없는 로그(파일·직접 작성) — 본문 글/HTML 코드를 그대로 고친다 */
+          <KTextarea maxRows={40} value={eBody} onChange={ev => setEBody(ev.target.value)}
+            style={{ minHeight: 320, ...(html ? { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 } : {}) }} />
+        ) : viewCode ? (
+          <KTextarea maxRows={40} readOnly value={bodyText ?? ''}
+            style={{ minHeight: 320, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 }} />
+        ) : html || editDoc ? (
+          <LogFrame frameRef={frameRef} html={editDoc ?? srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
+        ) : (
+          body
+            ? <div className="log-plain">{body}</div>
+            : fallbackUrl
+              /* 본문 문서가 없거나 못 읽어도, 보관된 원본 파일이 서버에 있으면 그걸 그대로 보여 준다
+                 (v2.0 포크 제보 — 본문 저장이 실패한 로그도 원본만 있으면 읽을 수 있게).
+                 주입이 없어 높이 자동 맞춤은 안 되지만 기본 높이(65vh) 안에서 스크롤로 읽힌다 */
+              ? (
+                <>
+                  <iframe className="log-frame" sandbox="allow-scripts" src={fallbackUrl} title={l.title} />
+                  <p className="hint" style={{ marginTop: 6 }}>본문 문서를 불러오지 못해 보관된 원본 파일로 표시하고 있습니다 — 수정 화면에서 본문을 다시 저장하면 원래대로 돌아갑니다</p>
+                </>
+              )
+              : (
+                <p className="hint">
+                  {bodyFailed
+                    ? '본문 파일을 불러오지 못했습니다 — 새로고침해도 계속되면 수정 화면에서 본문을 다시 등록해 주세요'
+                    : '본문이 비어 있습니다 — 이전 버전에서 등록된 항목이면 삭제 후 다시 등록해 주세요'}
+                </p>
+              )
+        )}
+        {/* 설명문 없이 원본 파일 다운로드 링크만 (4.3 백업) */}
+        <p className="hint" style={{ marginTop: 10 }}>
+          {origFileId && (
+            /^https?:/.test(origFileId)
+              // 서버에 올라간 파일은 링크로 연다 — fetch로 받으면 버킷 CORS 설정이 필요해진다
+              ? (
+                <a href={origFileId} target="_blank" rel="noreferrer" download={origName}
+                  style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
+                  ⤓ 원본 파일 ({origName})
+                </a>
+              ) : (
+                <span style={{ color: 'var(--accent)', cursor: 'var(--cur-pointer,pointer)', fontWeight: 600 }}
+                  onClick={async () => {
+                    // 이 브라우저에 보관된 원본 파일 (4.3 — 백업 목적)
+                    const b = await getBlob(origFileId);
+                    if (!b) return;
+                    const u = URL.createObjectURL(b);
+                    const a = document.createElement('a');
+                    a.href = u; a.download = origName ?? 'log.txt';
+                    a.click();
+                    URL.revokeObjectURL(u);
+                  }}>
+                  ⤓ 원본 파일 ({origName})
+                </span>
+              )
+          )}
+        </p>
+        {/* 이전글/다음글 — 본문 카드 안 (사용자 요청) */}
+        <PrevNext prev={pnOf(pnb.prev)} next={pnOf(pnb.next)} />
+      </div>
+        </div>
       </div>
 
 
