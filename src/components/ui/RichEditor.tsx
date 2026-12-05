@@ -5,11 +5,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { ResizableImage, BlockSpacing } from '@/components/ui/editorExtras';
+import { ResizableImage, BlockSpacing, Callout, Toggle, ToggleTitle, ToggleBody } from '@/components/ui/editorExtras';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { Plugin } from '@tiptap/pm/state';
+import { Fragment } from '@tiptap/pm/model';
 import { TableMap, CellSelection } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { putBlob } from '@/lib/blobStore';
@@ -519,6 +520,10 @@ export function RichEditor({ value, onChange, placeholder, doc, size }: {
   const [srcMode, setSrcMode] = useState(false);
   const { fonts, familyOf } = useFonts();
   const [pen, setPen] = useState<Pen>({ style: 'solid', width: 1, color: '#000000' });   // 표 테두리 펜
+  // 저장 모양 — 편집기 안에서는 접는 글을 항상 펼쳐(open) 두므로, 저장할 때 open은 뺀다 (읽는 화면에선 접힌 채로 시작)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const outHtml = (e: any): string => String(e.getHTML()).replace(/(<details\b[^>]*?) open=""/g, '$1');
+  const lastEmit = useRef(value);   // 마지막으로 바깥에 내보낸 HTML — 되돌아온 값으로 문서를 갈아 끼우지 않으려고
   const editor = useEditor({
     // StarterKit(v3)에 든 링크는 누르면 바로 열리지 않게 — 편집 중 클릭은 커서 이동 (링크 삽입 v2.1)
     extensions: [
@@ -528,21 +533,32 @@ export function RichEditor({ value, onChange, placeholder, doc, size }: {
       TextStyleKit,                                        // 글꼴 · 글자색 · 글자 배경색
       TextAlign.configure({ types: ['heading', 'paragraph'] }),   // 왼쪽·가운데·오른쪽·양쪽 정렬
       RTable, RRow, RCell, RHeader,                        // 표
+      Callout, Toggle, ToggleTitle, ToggleBody,            // 주의 상자 · 접고 펼치는 글
     ],
     content: value || '<p></p>',
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,   // 커서가 표 안에 들어오면 표 도구 줄이 나타나도록
     editorProps: {
       attributes: { class: doc ? 're-content prose doc-body' : 're-content prose' },
+      // 접는 글 제목을 눌러도 접히지 않게 (편집 중엔 늘 펼친 채) — 커서만 옮긴다
+      handleDOMEvents: {
+        click: (_v, ev) => { if ((ev.target as HTMLElement | null)?.closest?.('summary')) ev.preventDefault(); return false; },
+      },
     },
-    onUpdate: ({ editor: e }) => onChange(e.getHTML()),
+    onUpdate: ({ editor: e }) => { const h = outHtml(e); lastEmit.current = h; onChange(h); },
   });
 
   // 외부 값이 완전히 바뀐 경우(탭 전환) 동기화
+  // (키보드 먹통 수정) 예전에는 「포커스가 없고 값이 다르면」 문서를 통째로 갈아 끼웠다. 한자·특수문자 입력창(ㅁ+한자)이 뜨면
+  // 편집기가 잠깐 포커스를 잃는데, 그때 아직 반영 안 된 값으로 문서를 덮어써서 입력 중이던 글자(조합)가 끊기고 커서가 사라졌다.
+  // 이제는 ① 우리가 방금 내보낸 값이 돌아온 것이면 건드리지 않고 ② 조합 중이면 덮어쓰지 않는다
   useEffect(() => {
-    if (editor && value !== editor.getHTML() && !editor.isFocused) {
-      editor.commands.setContent(value || '<p></p>', { emitUpdate: false });
-    }
+    if (!editor) return;
+    if (value === lastEmit.current) return;
+    if (value === outHtml(editor)) { lastEmit.current = value; return; }
+    if (editor.isFocused || editor.view.composing) return;
+    editor.commands.setContent(value || '<p></p>', { emitUpdate: false });
+    lastEmit.current = value;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, editor]);
 
@@ -562,6 +578,35 @@ export function RichEditor({ value, onChange, placeholder, doc, size }: {
       });
       return true;
     }).run();
+  };
+  /* 주의 상자 · 접고 펼치는 글 */
+  const inCallout = editor.isActive('callout');
+  const callout = inCallout ? findAround(editor.state, 'callout') : null;
+  const setCallout = (patch: Record<string, unknown>) => editor.commands.command(({ state, tr, dispatch }) => {
+    const t = findAround(state, 'callout');
+    if (!t) return false;
+    tr.setNodeMarkup(t.pos, undefined, { ...t.node.attrs, ...patch });
+    dispatch?.(tr);
+    return true;
+  });
+  const toggleCallout = () => { if (inCallout) C().lift('callout').run(); else C().wrapIn('callout').run(); };
+  const toggleToggle = () => {
+    const t = findAround(editor.state, 'toggle');
+    if (t) {   // 풀기 — 제목은 문단으로, 안쪽 글은 그대로 남긴다
+      editor.commands.command(({ state, tr, dispatch }) => {
+        if (t.node.childCount < 2) return false;
+        const kids = [state.schema.nodes.paragraph.create(null, t.node.child(0).content)];
+        t.node.child(1).forEach((n: unknown) => kids.push(n as never));
+        tr.replaceWith(t.pos, t.pos + t.node.nodeSize, Fragment.from(kids));
+        dispatch?.(tr);
+        return true;
+      });
+      return;
+    }
+    C().insertContent({ type: 'toggle', content: [
+      { type: 'toggleTitle', content: [{ type: 'text', text: '펼쳐 보기' }] },
+      { type: 'toggleBody', content: [{ type: 'paragraph' }] },
+    ] }).run();
   };
   /* 이미지 — 골라 둔 이미지의 가로·세로(px)를 숫자로 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -852,6 +897,8 @@ export function RichEditor({ value, onChange, placeholder, doc, size }: {
         <TBtn title="인용" label="❝" on={editor.isActive('blockquote')}
           onClick={() => editor.chain().focus().toggleBlockquote().run()} />
         <TBtn title="구분선" label="—" onClick={() => editor.chain().focus().setHorizontalRule().run()} />
+        <TBtn title="주의 상자 (선택한 글을 감싸기 / 한 번 더 누르면 풀기)" label="⚠" on={inCallout} onClick={toggleCallout} />
+        <TBtn title="접고 펼치는 글 (제목 + 안쪽 글 / 한 번 더 누르면 풀기)" label="▸" on={editor.isActive('toggle')} onClick={toggleToggle} />
         <TableBtn onInsert={(r, c) => C().insertTable({ rows: r, cols: c, withHeaderRow: false }).run()} />
         <span className="re-sep" />
         {/* 링크 · HTML 코드 (v2.1 사용자 요청 — 「본문 글자에 링크를 걸거나 html 코드를 적용」) */}
@@ -870,6 +917,18 @@ export function RichEditor({ value, onChange, placeholder, doc, size }: {
           <TBtn title="다시 실행" label="↷" onClick={() => editor.chain().focus().redo().run()} />
         </span>
       </div>
+      {inCallout && !srcMode && callout && (
+        <div className="re-toolbar re-tt">
+          <span className="re-tt-l">주의 상자</span>
+          {['⚠', 'ℹ', '✦', '♡', '✎', '☞', '🔒', ''].map(ic => (
+            <TBtn key={ic || 'none'} title={ic ? `아이콘 ${ic}` : '아이콘 없음'} label={ic || '없음'} on={(callout.node.attrs.icon ?? '') === ic}
+              onClick={() => setCallout({ icon: ic })} />
+          ))}
+          <span className="re-sep" />
+          <ColorBtn title="상자 배경색 (해제하면 바탕색을 따라간다)" label="배경" current={callout.node.attrs.color ?? ''}
+            onPick={c => setCallout({ color: c })} onClear={() => setCallout({ color: null })} />
+        </div>
+      )}
       {inTable && !srcMode && (
         <div className="re-toolbar re-tt">
           <span className="re-tt-l">표</span>

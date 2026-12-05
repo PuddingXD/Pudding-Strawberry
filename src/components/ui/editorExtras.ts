@@ -1,6 +1,6 @@
-// 문서 에디터 확장 — ① 글자처럼 줄에 놓이고 끌어서·숫자로 크기를 바꾸는 이미지 ② 줄 간격·단락 앞뒤 공백
+// 문서 에디터 확장 — ③ 주의 상자(callout) ④ 접고 펼치는 글(toggle) ① 글자처럼 줄에 놓이고 끌어서·숫자로 크기를 바꾸는 이미지 ② 줄 간격·단락 앞뒤 공백
 import Image from '@tiptap/extension-image';
-import { Extension } from '@tiptap/react';
+import { Extension, Node as TNode } from '@tiptap/react';
 
 const px = (v: unknown) => {
   const n = parseInt(String(v ?? ''), 10);
@@ -122,4 +122,73 @@ export const BlockSpacing = Extension.create({
       },
     }];
   },
+});
+
+/* ───────── 주의 상자 — 안에 문단·목록 등을 담는 색 상자. 배경색은 비우면 글자색의 옅은 톤(=바탕을 따라감), 아이콘은 글자 하나 ─────────
+   저장 모양: <div class="doc-callout" data-callout data-icon="⚠" [data-color="#hex" style="background:#hex"]>…</div> */
+const HEX = /^#[0-9a-f]{3,8}$/i;
+export const Callout = TNode.create({
+  name: 'callout',
+  group: 'block',
+  content: 'block+',
+  defining: true,
+  addAttributes() {
+    return {
+      color: {
+        default: null,
+        parseHTML: (el: HTMLElement) => { const c = el.getAttribute('data-color'); return c && HEX.test(c) ? c : null; },
+        renderHTML: () => ({}),
+      },
+      icon: {
+        default: '⚠',
+        parseHTML: (el: HTMLElement) => (el.hasAttribute('data-icon') ? (el.getAttribute('data-icon') ?? '').slice(0, 4) : '⚠'),
+        renderHTML: () => ({}),
+      },
+    };
+  },
+  parseHTML() { return [{ tag: 'div[data-callout]' }]; },
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  renderHTML({ node }: any) {
+    const c = typeof node.attrs.color === 'string' && HEX.test(node.attrs.color) ? node.attrs.color : null;
+    return ['div', {
+      class: 'doc-callout', 'data-callout': '', 'data-icon': String(node.attrs.icon ?? ''),
+      ...(c ? { 'data-color': c, style: `background:${c}` } : {}),
+    }, 0];
+  },
+});
+
+/* ───────── 접고 펼치는 글 — 저장 모양은 표준 <details><summary>제목</summary><div class="tg-body">…</div></details> (읽는 화면은 스크립트 없이 접힘) ───────── */
+export const Toggle = TNode.create({
+  name: 'toggle',
+  group: 'block',
+  content: 'toggleTitle toggleBody',
+  defining: true,
+  isolating: true,
+  parseHTML() { return [{ tag: 'details' }]; },
+  // 편집기 안에서는 항상 펼쳐 둔다(open) — 저장할 때 open은 뺀다 (RichEditor의 outHtml)
+  renderHTML() { return ['details', { class: 'doc-toggle', open: '' }, 0]; },
+});
+export const ToggleTitle = TNode.create({
+  name: 'toggleTitle',
+  content: 'inline*',
+  defining: true,
+  parseHTML() { return [{ tag: 'summary' }]; },
+  renderHTML() { return ['summary', 0]; },
+  addKeyboardShortcuts() {
+    return {
+      // 제목에서 엔터 → 안쪽 글 첫 줄로
+      Enter: ({ editor }) => {
+        const { $from } = editor.state.selection;
+        if ($from.parent.type.name !== 'toggleTitle') return false;
+        return editor.chain().setTextSelection($from.after() + 2).run();
+      },
+    };
+  },
+});
+export const ToggleBody = TNode.create({
+  name: 'toggleBody',
+  content: 'block+',
+  defining: true,
+  parseHTML() { return [{ tag: 'div.tg-body' }]; },
+  renderHTML() { return ['div', { class: 'tg-body' }, 0]; },
 });

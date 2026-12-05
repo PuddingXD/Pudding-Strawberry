@@ -1,0 +1,16 @@
+/* 긴 글 — 주의 상자(.doc-callout) · 접고 펼치는 글(.doc-toggle). 편집기와 읽는 화면이 같은 모양 */
+.doc-callout{position:relative;margin:1em 0;padding:14px 18px 14px 44px;border-radius:12px;background:color-mix(in srgb,currentColor 7%,transparent);line-height:1.8}
+.doc-callout::before{content:attr(data-icon);position:absolute;left:15px;top:14px;line-height:1.8}
+.doc-callout[data-icon=""]{padding-left:18px}
+.doc-callout[data-icon=""]::before{display:none}
+.doc-callout>:first-child{margin-top:0!important}
+.doc-callout>:last-child{margin-bottom:0!important}
+
+.doc-toggle{margin:.8em 0}
+.doc-toggle>summary{display:block;cursor:pointer;list-style:none;font-weight:600;padding:2px 0}
+.doc-toggle>summary::-webkit-details-marker{display:none}
+.doc-toggle>summary::before{content:"▸";display:inline-block;width:1.3em;color:var(--faint,#999);transition:transform .15s}
+.doc-toggle[open]>summary::before{transform:rotate(90deg)}
+.doc-toggle>.tg-body{margin:.4em 0 0 .45em;padding-left:1.1em;border-left:2px solid var(--line,#ddd)}
+.doc-toggle>.tg-body>:first-child{margin-top:0}
+.doc-toggle>.tg-body>:last-child{margin-bottom:0}
