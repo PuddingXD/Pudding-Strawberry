@@ -9,7 +9,7 @@ import { PrevNext, pickByList, pickNeighbors, keyedById } from '@/components/ui/
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useLocalList } from '@/lib/postStore';
-import { Character, CHAR_SEED, charGrant, charWithAu, chipBorder, Relation, REL_SEED , findByKey, specGroupsOf } from '@/lib/charStore';
+import { Character, CHAR_SEED, charGrant, charWithAu, chipBorder, Relation, REL_SEED , findByKey, specGroupsOf, relPath } from '@/lib/charStore';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { useFonts } from '@/lib/fontStore';
 import { useTheme } from '@/lib/ThemeProvider';
@@ -42,6 +42,8 @@ function CharDetailInner() {
   // 별명 주소로도 열린다 (v2.0 사용자 요청 — 주소를 나중에 바꿔도 옛 주소가 살아 있게)
   const ch = findByKey(chars, id);
 
+  // 이 캐릭터가 멤버로 들어간 자관들 — 프로필에서 자관으로 바로 가는 링크용
+  const myRels = useMemo(() => (ch ? rels.filter(r => r.members.some(m => m.charId === ch.id)) : []), [rels, ch]);
   // AU 프로필 (v1.9) — 이 캐릭터가 속한 자관들의 AU 리스트 (base 제외), 우상단에 썸네일로
   const charAus = useMemo(() => (ch
     ? rels.flatMap(r => r.members.some(m => m.charId === ch.id)
@@ -328,6 +330,15 @@ function CharDetailInner() {
             letterSpacing: '.2em', lineHeight: 1.1,
           }}>{eff.name}</div>
           <div className="sub" style={{ marginBottom: 14 }}>{eff.sub}</div>
+          {/* 이 캐릭터가 들어간 자관 — 누르면 그 자관 페이지로 바로 (자관 쪽 멤버 카드 → 프로필의 반대 방향).
+              AU를 보는 중이면 그 AU 페이지로 */}
+          {myRels.length > 0 && (
+            <div className="char-rels">
+              {myRels.map(r => (
+                <NavLink key={r.id} className="cr-chip" href={`${relPath(r)}${auKey && auKey.startsWith(`${r.id}:`) ? `?au=${encodeURIComponent(auKey.slice(r.id.length + 1))}` : ''}`}>{r.name}</NavLink>
+              ))}
+            </div>
+          )}
           {/* 한마디 — 이름 · 캐치프레이즈 · 한마디 · 탭 정보 순서 (사용자 요청) */}
           {eff.quote?.trim() && (
             <div className="profile-quote in-info" style={{
