@@ -210,9 +210,11 @@
   position:absolute;left:0;right:0;bottom:0;padding:36px 16px 14px;z-index:2;
   background:linear-gradient(180deg,transparent,rgba(0,0,0,.5));color:#fff;
 }
-.char-card .nm b{font-size:calc(17px*var(--fs,1));letter-spacing:.14em;text-shadow:0 1px 6px rgba(0,0,0,.35)}
+/* 긴 이름 — 한 줄 …로 자르는 대신 두 줄까지 (단어 단위로 나눔), 글자 사이도 조금 좁혀 한 줄에 더 들어가게 */
+.char-card .nm b{font-size:calc(17px*var(--fs,1)*var(--nk,1));letter-spacing:.08em;line-height:1.25;text-shadow:0 1px 6px rgba(0,0,0,.35);
+  white-space:normal;word-break:keep-all;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:clip}
 .char-card .nm i{box-shadow:0 0 0 2px rgba(255,255,255,.85)}
-@media (max-width:620px){.char-card .nm{padding:26px 10px 9px}.char-card .nm b{font-size:calc(13px*var(--fs,1));letter-spacing:.06em}}
+@media (max-width:620px){.char-card .nm{padding:26px 10px 9px}.char-card .nm b{font-size:calc(13px*var(--fs,1)*var(--nk,1));letter-spacing:.06em}}
 
 /* 캐릭터 상세 — 탭 제목·왼쪽 탭 아이콘 (정보 표 밑줄은 쓰지 않음) */
 .profile-info h3.tab-tt{font-size:calc(22px*var(--fs,1));letter-spacing:.16em}

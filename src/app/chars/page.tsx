@@ -10,7 +10,8 @@ import { Character, CHAR_SEED, charPath, charGrant } from '@/lib/charStore';
 import { backend, isServerMode } from '@/lib/backend';
 import { useSectionParam, filterSection, sectionSetter, secQuery } from '@/lib/sectionStore';
 import { useMenuSettings, canWriteAt, writeKeyOf, writeDefaultOf } from '@/lib/menuStore';
-import { SearchBar, FitText } from '@/components/ui/Kit';
+import { SearchBar } from '@/components/ui/Kit';
+import { CharName } from '@/components/ui/CharName';
 import { CroppedBlobImg } from '@/components/ui/CropEditor';
 
 import { useToast } from '@/components/ui/Toast';
@@ -92,9 +93,9 @@ function CharsInner() {
                   label={priv ? '비공개' : '3:4'} />
               </div>
               <div className="nm">
-                {/* 리스트에서는 기본 폰트로 통일 — 개별 이름 폰트는 상세에서만 (사용자 확정).
-                    긴 이름은 두 줄로 갈라지지 않게 한 줄에 맞춰 줄인다 */}
-                <b style={{ minWidth: 0, flex: 1 }}><FitText>{c.name}</FitText></b>
+                {/* 이름은 캐릭터마다 정해 둔 이름 폰트·굵기로 (v2.2 사용자 요청 — 예전엔 기본 폰트로 통일).
+                    길면 한 줄에서 …로 자르지 않고 두 줄까지 나눠 보여 준다 (CSS .nm b) */}
+                <CharName name={c.name} fontId={c.fontId} bold={c.nameBold} />
                 <i style={{ background: c.color }} />
               </div>
             </NavBox>

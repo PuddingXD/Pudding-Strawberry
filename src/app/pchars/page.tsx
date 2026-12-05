@@ -10,7 +10,8 @@ import { useLocalList } from '@/lib/postStore';
 import { Character, CHAR_SEED, charPath, charGrant } from '@/lib/charStore';
 import { useSectionParam, filterSection, sectionSetter, secQuery } from '@/lib/sectionStore';
 import { useMenuSettings, canWriteAt, writeKeyOf, writeDefaultOf } from '@/lib/menuStore';
-import { SearchBar, FitText } from '@/components/ui/Kit';
+import { SearchBar } from '@/components/ui/Kit';
+import { CharName } from '@/components/ui/CharName';
 import { CroppedBlobImg } from '@/components/ui/CropEditor';
 import { EditableDesc, PageTitle } from '@/components/ui/PageText';
 import { useMainStore } from '@/lib/mainStore';
@@ -63,7 +64,7 @@ function PCharsInner() {
                   label={priv ? '비공개' : '3:4'} />
               </div>
               <div className="nm">
-                <b style={{ minWidth: 0, flex: 1 }}><FitText>{c.name}</FitText></b>
+                <CharName name={c.name} fontId={c.fontId} bold={c.nameBold} />
                 <i style={{ background: c.color }} />
               </div>
             </NavBox>
