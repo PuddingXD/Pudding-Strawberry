@@ -12,9 +12,10 @@ import { useConfirmDelete } from '@/components/ui/Modal';
 // 드롭다운 최대 높이 — 아래 공간이 이만큼 없으면 위로 띄운다 (maxHeight 180 + 패딩)
 const POP_H = 192;
 
-export function GrantsEditor({ value, onChange }: {
+export function GrantsEditor({ value, onChange, fixedLevel }: {
   value: CharGrant[];
   onChange: (next: CharGrant[]) => void;
+  fixedLevel?: 'play' | 'edit';   // 지정하면 권한 단계 버튼을 숨기고 항상 이 단계로 추가 (자관 — 편집까지)
 }) {
   const pool = useMembers().filter(p => p.id !== 'admin'); // 관리자는 항상 전권
   const del = useConfirmDelete();   // 권한 해제도 되돌릴 수 없는 동작이라 경고를 거친다
@@ -80,7 +81,7 @@ export function GrantsEditor({ value, onChange }: {
                   padding: '7px 10px', borderRadius: 7, fontSize: 12.5, color: 'var(--ink)',
                 }}
                 onMouseDown={e => e.preventDefault()}
-                onClick={() => { setLevel(p.id, 'play'); setQ(''); setOpen(false); }}>
+                onClick={() => { setLevel(p.id, fixedLevel ?? 'play'); setQ(''); setOpen(false); }}>
                 <span>{p.nickname}</span>
                 <small style={{ color: 'var(--faint)' }}>{p.id}</small>
               </button>
@@ -97,10 +98,12 @@ export function GrantsEditor({ value, onChange }: {
             {g.member!.nickname} <small style={{ color: 'var(--faint)' }}>{g.userId}</small>
           </span>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <div className="mini-seg">
-              <button className={g.level === 'play' ? 'on' : ''} onClick={() => setLevel(g.userId, 'play')}>역극 플레이</button>
-              <button className={g.level === 'edit' ? 'on' : ''} onClick={() => setLevel(g.userId, 'edit')}>편집까지</button>
-            </div>
+            {!fixedLevel && (
+              <div className="mini-seg">
+                <button className={g.level === 'play' ? 'on' : ''} onClick={() => setLevel(g.userId, 'play')}>역극 플레이</button>
+                <button className={g.level === 'edit' ? 'on' : ''} onClick={() => setLevel(g.userId, 'edit')}>편집까지</button>
+              </div>
+            )}
             <span className="fx" style={{ cursor: 'var(--cur-pointer,pointer)' }} data-tip="권한 해제"
               onClick={() => del.ask(`「${g.member!.nickname}」의 권한을 해제하시겠습니까?`,
                 () => remove(g.userId),

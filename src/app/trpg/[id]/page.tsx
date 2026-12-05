@@ -175,6 +175,9 @@ function TrpgDetailInner() {
   const editingRef = useRef(false); editingRef.current = editing;
   // 화면에서 바로 고치기 (HTML 본문, 오탈자용) — 프레임 안을 글 쓰듯 고친다. false면 HTML 코드 칸
   const [codeMode, setCodeMode] = useState(false);
+  // 코드 칸에서 화면 모드로 돌아올 때 아직 저장 전인 본문 — 저장하면 확정, CANCEL이면 버린다 (저장된 본문은 건드리지 않는다)
+  const [draftBody, setDraftBody] = useState<string | null>(null);
+  const freeIntentRef = useRef<'save' | 'toCode'>('save');
   const freeRef = useRef(false);
   const freeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [eBody, setEBody] = useState('');
@@ -182,13 +185,36 @@ function TrpgDetailInner() {
   /** 발화 하나 수정·추가 창 — i는 원본 발화 번호(data-i), insert면 그 아래에 */
   const [msgEdit, setMsgEdit] = useState<{ mode: 'edit' | 'insert'; i: number; charId: string; text: string } | null>(null);
   const [msgDel, setMsgDel] = useState<number | null>(null);
+  /** 편집 시작 — 발화 편집·본문 편집·로그 정보 수정이 한 화면에서 이루어진다 (사용자 요청: 편집/편집모드/EDIT 통합) */
   const toggleEdit = () => {
-    if (editing) { setEditing(false); return; }
-    setCodeMode(false);
+    if (editing) { cancelEdit(); return; }
+    if (!l) return;
+    setCodeMode(false); setDraftBody(null);
     if (!bd?.src) setEBody(bodyText ?? '');
     // 이 기능 전에 그린 본문에는 발화 번호(data-i)가 없다 — 켜는 김에 원본 발화로 한 번 다시 그려 저장 (같은 내용, 번호만 붙는다)
     else if (bd.src.fmt === 'html' && bodyText && !/ data-i="/.test(bodyText)) void commitSrc(bd.src);
+    setE({
+      noText: l.noText ?? '', slug: l.slug ?? '', tags: l.tags ?? [], title: l.title, catchphrase: l.catchphrase ?? '', writer: l.writer,
+      withText: l.withText, relId: l.relId ?? 'none', auId: l.auId ?? 'base', date: l.date ?? '',
+      visibility: l.visibility, password: l.password ?? '', listHidden: !!l.listHidden,
+    });
+    // 본문·썸네일 교체 상태 초기화 (기본: 현재 것 유지)
+    setETop(null); setETopDel(false);
+    setBodyMode('keep'); setEFile(null); setEText(bodyText ?? '');
+    if (bd?.src) { setEStyle(bd.src.style); setEFmt(bd.src.fmt); setEFaces(bd.src.faces); }
+    const bh = bd?.bodyHtml ?? l.bodyHtml;
+    setBodyDisp(bh === undefined ? 'auto' : bh ? 'html' : 'text');
+    // 「현재 유지」에서도 위치·확대를 조정할 수 있게 지금 크롭값에서 시작한다
+    setThumbMode('keep'); setEThumb(null); setEThumbUrl(''); setEThumbCrop(l.thumbCrop);
+    setEColorMode(l.thumbColor ? (l.thumbColor.c2 ? 'grad' : 'solid') : 'grad');
+    if (l.thumbColor) { setEC1(l.thumbColor.c1); if (l.thumbColor.c2) setEC2(l.thumbColor.c2); }
+    setEOpen(false);
     setEditing(true);
+  };
+  /** 편집 닫기 — 저장하지 않은 정보·본문 수정은 버린다 (발화 단위 수정은 고를 때마다 저장돼 있다) */
+  const cancelEdit = () => {
+    setEditing(false); setEOpen(false); setCodeMode(false); setDraftBody(null);
+    setBodyMode('keep'); setEFile(null); setThumbMode('keep'); setEThumb(null); setEThumbUrl('');
   };
   /** 프레임에 편집모드 켜짐/꺼짐 알리기 — 토글할 때와 문서가 새로 뜰 때(onFrameLoad) */
   const sendEditMode = () => {
@@ -231,21 +257,10 @@ function TrpgDetailInner() {
       setSaving(false);
     }
   };
-  /** 원본이 없는 로그 — 본문 글을 그대로 고친 것 저장 */
-  const saveRawBody = async () => {
-    if (!l || saving) return;
-    setSaving(true);
-    try {
-      saveBodyPatch({ ...(await saveLogBody(eBody)) }, {});
-      setEditing(false);
-      toast('본문을 저장했습니다');
-    } finally {
-      setSaving(false);
-    }
-  };
   /** 화면에서 직접 고친 HTML 저장 — 프레임에 현재 문서를 달라고 하고, 답이 오면(__logFreeHtml) 저장 */
-  const saveFree = () => {
+  const requestFree = (intent: 'save' | 'toCode') => {
     if (saving) return;
+    freeIntentRef.current = intent;
     setSaving(true);
     try { frameRef.current?.contentWindow?.postMessage({ __logFreeGet: true }, '*'); } catch { /* 아래 시간 초과로 처리 */ }
     if (freeTimerRef.current) clearTimeout(freeTimerRef.current);
@@ -255,14 +270,10 @@ function TrpgDetailInner() {
   freeSaveRef.current = async (h) => {
     if (freeTimerRef.current) { clearTimeout(freeTimerRef.current); freeTimerRef.current = null; }
     if (!l) return;
+    const intent = freeIntentRef.current; freeIntentRef.current = 'save';
     if (typeof h !== 'string' || !h.trim()) { setSaving(false); toast('본문을 가져오지 못했습니다 — 다시 시도해 주세요'); return; }
-    try {
-      saveBodyPatch({ ...(await saveLogBody(h)) }, {});
-      setEditing(false);
-      toast('저장했습니다');
-    } finally {
-      setSaving(false);
-    }
+    if (intent === 'toCode') { setEBody(h); setCodeMode(true); setSaving(false); return; }   // 화면에서 고친 내용을 HTML 코드로 넘긴다
+    try { await saveEdit(h); } finally { setSaving(false); }
   };
   const blankMsg = (prev?: RpMessage): RpMessage =>
     ({ id: newId(), kind: 'desc', authorId: '', text: '', date: prev?.date ?? nowIso() });
@@ -293,19 +304,25 @@ function TrpgDetailInner() {
     else setMsgEdit({ mode: 'edit', i, charId, text: m.text });
   };
 
-  const saveEdit = async () => {
-    if (!e.title.trim()) { toast('시나리오 타이틀을 입력해 주세요'); return; }
+  /** 저장 — 로그 정보 + 본문을 한 번에. rawBody가 있으면(화면/코드에서 직접 고친 본문) 그 본문으로 교체 */
+  const saveEdit = async (rawBody?: string) => {
+    if (saving && rawBody === undefined) return;
+    const bodyModeX = rawBody !== undefined ? 'text' : bodyMode;
+    const textX = rawBody ?? eText;
+    if (!e.title.trim()) { setEOpen(true); toast('시나리오 타이틀을 입력해 주세요'); setSaving(false); return; }
     // 페이지 주소 별명 (커플홈) — 캐릭터와 같은 규칙, 다른 로그의 id·별명과 겹치면 안 된다
     const slug = e.slug.trim();
     if (slug && slug !== (l?.slug ?? '')) {
-      if (!isValidSlug(slug)) { toast('주소는 영문 소문자·숫자·하이픈만 쓸 수 있습니다'); return; }
-      if (logs.some(x => x.id !== id && (x.id === slug || x.slug === slug))) { toast('이미 사용 중인 주소입니다 — 다른 주소를 입력해 주세요'); return; }
+      if (!isValidSlug(slug)) { setEOpen(true); toast('주소는 영문 소문자·숫자·하이픈만 쓸 수 있습니다'); setSaving(false); return; }
+      if (logs.some(x => x.id !== id && (x.id === slug || x.slug === slug))) { setEOpen(true); toast('이미 사용 중인 주소입니다 — 다른 주소를 입력해 주세요'); setSaving(false); return; }
     }
     // 본문 교체 준비 — 본문은 목록과 분리 저장이라(v2.0) 이제 TrpgLogBody 조각으로 만든다
     let bodyPatch: Partial<TrpgLogBody> = {};
     const nextRelId = e.relId === 'none' ? undefined : e.relId;
     const nextAuId = e.relId !== 'none' && e.auId !== 'base' ? e.auId : undefined;
-    if (bodyMode === 'keep' && bd?.src) {
+    setSaving(true);
+    try {
+    if (bodyModeX === 'keep' && bd?.src) {
       // 원본 발화가 있는 로그 — 모양이나 자관·AU가 바뀌었으면 그 설정으로 다시 그린다 (AU가 바뀌면 이름·사진도 그 AU 것)
       const s = bd.src;
       const changed = s.style !== eStyle || s.fmt !== eFmt || s.faces !== eFaces
@@ -316,14 +333,14 @@ function TrpgDetailInner() {
         bodyPatch = { ...(await saveLogBody(r.bodyText)), bodyHtml: eFmt === 'html', src: nextSrc };
       }
     }
-    if (bodyMode === 'file' && eFile) {
+    if (bodyModeX === 'file' && eFile) {
       const text = await decodeLogText(eFile);
       bodyPatch = {
         ...(await saveLogBody(text)),
         originalFileId: await putBlob(eFile), originalName: eFile.name,
       };
-    } else if (bodyMode === 'text' && eText.trim()) {
-      bodyPatch = await saveLogBody(eText);
+    } else if (bodyModeX === 'text' && textX.trim()) {
+      bodyPatch = await saveLogBody(textX);
     }
     // 상단 이미지·영상 — 새 파일이면 교체, 빼기면 비운다, 아니면 그대로
     const topPatch: Partial<TrpgLogBody> = eTop
@@ -371,7 +388,7 @@ function TrpgDetailInner() {
       ...topPatch,
       bodyHtml: bodyDisp === 'auto' ? undefined : bodyDisp === 'html',
       // 원본 발화는 본문을 그대로 둘 때만 유지 — 파일·직접 입력으로 갈아 끼우면 더는 맞지 않는다
-      src: bodyMode === 'keep' ? bd?.src : undefined,
+      src: bodyModeX === 'keep' ? bd?.src : undefined,
       authorId: bd?.authorId ?? l?.authorId,
       editorIds: nextLog.editorIds,
       ...bodyPatch,
@@ -381,13 +398,15 @@ function TrpgDetailInner() {
     // 새 본문 문서는 뒤에 붙인다 (v2.0 포크 제보) — 앞에 끼우면 기존 본문 전체의 자리가 밀려
     // 재저장 대상이 되고, 큰 본문이 쌓인 홈에서는 그 합이 쓰기 한도를 넘어 저장이 실패했다
     saveBody(nextBody);
-    if (bodyMode !== 'keep') setBodyText(null); // 본문 다시 로드
+    if (bodyModeX !== 'keep') setBodyText(null); // 본문 다시 로드
     // 별명을 바꿨으면 지금 주소(옛 별명)로는 더 못 찾으니 새 주소로 — id 주소에서 바꾼 경우에도 별명 주소를 보여 준다
     if ((nextLog.slug ?? '') !== (l?.slug ?? '')) router.replace(logPath(nextLog));
-    setEOpen(false);
-    setBodyMode('keep'); setEFile(null); setEText('');
-    setThumbMode('keep'); setEThumb(null); setEThumbUrl(''); setEThumbCrop(undefined);
+    cancelEdit();   // 저장하면 편집을 닫는다 (본문·정보 모두 반영됨)
+    setEThumbCrop(undefined); setEText('');
     toast('저장되었습니다');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // 본문 로드 — 분리 저장된 본문(bd) 우선, 없으면 구버전 로그의 내장 본문(l.body/bodyId)로 fallback (v2.0)
@@ -483,7 +502,7 @@ function TrpgDetailInner() {
   })();
   // 프레임 안 편집 도구의 색 — 홈의 포인트색을 따른다 (프레임 문서에는 CSS 변수가 없어 값으로 넣는다)
   const accent = (typeof window !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()) || '#5d636d';
-  const body = bodyText ?? '';
+  const body = draftBody ?? bodyText ?? '';
   // 지정값이 있으면 그대로 — 직접 쓴 글이 태그처럼 보이는 문자 때문에 HTML로 오판되던 것 방지
   /* 메신저 모양 역극 로그의 좌우는 보는 사람 기준 (커플홈 사용자 요청) — 관리자는 자캐가 오른쪽, 역극 참여 회원은
      자기 캐릭터가 오른쪽, 그 밖(방문자·참여 안 한 회원)은 관리자의 캐릭터가 오른쪽. 좌우가 이미 박힌 옛 본문은 그대로 */
@@ -651,6 +670,42 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
   const canFree = html && !/<script[\s>]/i.test(body);
   const freeEdit = editing && !bd?.src && canFree && !codeMode;
   freeRef.current = freeEdit;
+  const rawEdit = editing && !bd?.src && !freeEdit;           // 본문을 글자/HTML 코드로 직접 고치는 칸
+  const viewCode = editing && !!bd?.src && codeMode && html;   // 발화 로그의 HTML 코드 — 보기 전용 (원본 발화에서 자동으로 그려지는 문서)
+  /** 저장 — 어느 방식으로 고치고 있든 같은 SAVE 하나 */
+  const saveAll = () => {
+    if (saving) return;
+    if (freeEdit) { requestFree('save'); return; }
+    if (rawEdit) { void saveEdit(eBody); return; }
+    void saveEdit();
+  };
+  // 화면 ↔ HTML 모드 전환 (본문이 HTML일 때만)
+  const toHtmlMode = () => {
+    if (freeEdit) { requestFree('toCode'); return; }   // 화면에서 고친 내용을 그대로 코드로
+    if (bd?.src) { setCodeMode(true); return; }
+    setCodeMode(true);
+  };
+  const toScreenMode = () => {
+    if (rawEdit && canFree) setDraftBody(eBody);        // 코드에서 고친 내용을 화면에 반영 (저장 전까지는 임시)
+    setCodeMode(false);
+  };
+  const editBar = editing && (
+    <div className="lsrc-bar" style={{ marginBottom: 12 }}>
+      <button className="btn btn-dark" disabled={saving} onClick={saveAll}>{saving ? '저장 중…' : 'SAVE'}</button>
+      <button className="btn btn-ghost" disabled={saving} onClick={cancelEdit}>CANCEL</button>
+      <button className={`btn ${eOpen ? 'btn-dark' : 'btn-ghost'}`} onClick={() => setEOpen(o => !o)}>로그 정보 {eOpen ? '▴' : '▾'}</button>
+      {html && (codeMode || rawEdit
+        ? ((canFree || bd?.src) && <button className="btn btn-ghost" disabled={saving} onClick={toScreenMode}>화면 모드</button>)
+        : <button className="btn btn-ghost" disabled={saving} onClick={toHtmlMode}>HTML 모드</button>)}
+      <small className="hint" style={{ margin: 0 }}>
+        {freeEdit ? '점선 안 본문을 글 쓰듯 바로 고칠 수 있습니다 (엔터·지우기 가능) · 이미지를 누르면 크기(%) 조절'
+          : rawEdit ? (html ? 'HTML 원문을 그대로 고칩니다' : '본문을 그대로 고칩니다')
+          : viewCode ? '원본 발화로 그려진 HTML입니다 — 보기 전용 (발화는 화면 모드에서 ✎로 고칩니다)'
+          : '발화 위에 마우스를 올리면 ✎(수정) ＋(아래에 추가) ✕(삭제) · 우클릭 메뉴로도 됩니다'}
+        {' · 정보·본문 변경은 SAVE로 한 번에 저장'}
+      </small>
+    </div>
+  );
   // 텍스트 모양으로 저장된 역극 로그도 편집모드에서는 임시로 대본 모양 HTML로 그려 발화 단위로 고칠 수 있게 (저장은 텍스트 그대로)
   const editDoc = editing && bd?.src && !html
     ? buildDoc(rpLogHtml({ title: l.title, sub: l.withText }, bd.src.msgs, srcChars.viewChars,
@@ -682,147 +737,18 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
             const href = au ? `/rels/${rel.id}?au=${encodeURIComponent(au.id)}` : `/rels/${rel.id}`;
             return <NavLink className="btn btn-dark" href={href}>{au ? `${rel.name} · ${au.label || 'AU'}` : rel.name} ›</NavLink>;
           })()}
-          {/* 편집모드 — 발화 위 호버 도구·우클릭 메뉴로 하나씩 고친다 (원본이 없는 로그는 본문 글 그대로) */}
-          {canEdit && <button className={`btn ${editing ? 'btn-dark' : 'btn-ghost'}`} onClick={toggleEdit}>{editing ? '편집 끝' : '편집모드'}</button>}
-          {canEdit && <button className="btn btn-dark" onClick={() => {
-            setE({
-              noText: l.noText ?? '', slug: l.slug ?? '', tags: l.tags ?? [], title: l.title, catchphrase: l.catchphrase ?? '', writer: l.writer,
-              withText: l.withText, relId: l.relId ?? 'none', auId: l.auId ?? 'base', date: l.date ?? '',
-              visibility: l.visibility, password: l.password ?? '', listHidden: !!l.listHidden,
-            });
-            // 본문·썸네일 교체 상태 초기화 (기본: 현재 것 유지)
-            setETop(null); setETopDel(false);
-            setBodyMode('keep'); setEFile(null); setEText(bodyText ?? '');
-            if (bd?.src) { setEStyle(bd.src.style); setEFmt(bd.src.fmt); setEFaces(bd.src.faces); }
-            const bh = bd?.bodyHtml ?? l.bodyHtml;
-            setBodyDisp(bh === undefined ? 'auto' : bh ? 'html' : 'text');
-            // 「현재 유지」에서도 위치·확대를 조정할 수 있게 지금 크롭값에서 시작한다
-            setThumbMode('keep'); setEThumb(null); setEThumbUrl(''); setEThumbCrop(l.thumbCrop);
-            setEColorMode(l.thumbColor ? (l.thumbColor.c2 ? 'grad' : 'solid') : 'grad');
-            if (l.thumbColor) { setEC1(l.thumbColor.c1); if (l.thumbColor.c2) setEC2(l.thumbColor.c2); }
-            setEOpen(true);
-          }}>EDIT</button>}
+          {/* 편집 — 발화 단위 수정·본문 직접 수정(화면/HTML 모드)·로그 정보 수정을 한 화면에서 (사용자 요청) */}
+          {canEdit && <button className={`btn ${editing ? 'btn-dark' : 'btn-ghost'}`} onClick={toggleEdit}>{editing ? '편집 취소' : '편집'}</button>}
           {canDelete && <button className="btn btn-dark" onClick={() => setDelAsk(true)}>DELETE</button>}
         </div>
       </div>
 
-      {/* 본문만 폭 제한 — 헤더는 풀폭 위치 유지 */}
-      {/* 카드는 가름선 길이만큼, 글 폭은 그대로 672 (사용자 요청 — .body-card.wide) */}
-      <div className="panel body-card wide" style={{ padding: 24, ['--bc-in' as string]: '624px' } as React.CSSProperties}>
-        <h2 style={{
-          fontFamily: l.serifTitle ? 'var(--serif)' : "'Noto Serif KR',serif",
-          fontSize: 24, fontWeight: 700,
-          marginBottom: l.catchphrase ? 2 : 18, // 캐치프레이즈가 없으면 본문과 붙지 않게 여백
-          letterSpacing: l.serifTitle ? '.12em' : '.04em',
-        }}>{l.title}</h2>
-        {l.catchphrase && (
-          <p style={{ fontSize: 11.5, color: 'var(--faint)', letterSpacing: '.14em', marginBottom: 16 }}>{/* 목록 티켓에서 줄을 나누려고 넣은 <br>은 여기선 한 줄로 */}{l.catchphrase.replace(/<br\s*\/?>/gi, ' ')}</p>
-        )}
-        {/* 본문 맨 위 이미지·영상 — HTML·글 본문과 별개, 엔터 한 번 친 정도(한 줄)의 간격 — 제목과 사이에도 한 줄 — HTML 본문은 문서 자체 위쪽 여백(약 23px)이 있어 그만큼 더해 이미지 없을 때와 같게 맞춘다 (v2.1 사용자 요청) */}
-        {topUrl && (
-          <div style={{ margin: `${html ? 37 : 14}px 0 1.7em`, textAlign: 'center' }}>
-            {(isVideoRef(bd?.topMediaId) || /\.(mp4|webm|mov|m4v|ogv)$/i.test(bd?.topMediaName ?? ''))
-              ? <video src={topUrl} controls playsInline preload="metadata" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />
-              // eslint-disable-next-line @next/next/no-img-element
-              : <img src={topUrl} alt="" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />}
-          </div>
-        )}
-        {/* 상단 이미지·영상이 없어도 제목과 본문(HTML 포함) 사이에 한 줄 간격 (v2.1 사용자 요청) */}
-        {!topUrl && <div aria-hidden style={{ height: '1.1em' }} />}
-        {freeEdit ? (
-          /* 원본 발화가 없는 HTML 로그 — 보이는 화면 위에서 바로 오탈자를 고친다 (엔터·지우기 그대로) */
-          <>
-            <div className="lsrc-bar" style={{ marginBottom: 10 }}>
-              <button className="btn btn-dark" disabled={saving} onClick={saveFree}>{saving ? '저장 중…' : 'SAVE'}</button>
-              <button className="btn btn-ghost" disabled={saving} onClick={() => setEditing(false)}>CANCEL</button>
-              <button className="btn btn-ghost" disabled={saving} onClick={() => { setEBody(bodyText ?? ''); setCodeMode(true); }}>코드로 고치기</button>
-              <small className="hint" style={{ margin: 0 }}>점선 안 본문을 글 쓰듯 바로 고칠 수 있습니다 (엔터·지우기 가능). 이미지를 누르면 크기(%)를 조절할 수 있습니다 — 다 고쳤으면 SAVE</small>
-            </div>
-            <LogFrame frameRef={frameRef} html={srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
-          </>
-        ) : editing && !bd?.src ? (
-          /* 원본 발화가 없는 로그(파일·직접 작성) — 본문 글을 그대로 고친다 */
-          <div className="lsrc-wrap">
-            <div className="lsrc-bar">
-              <button className="btn btn-dark" disabled={saving} onClick={saveRawBody}>{saving ? '저장 중…' : 'SAVE'}</button>
-              <button className="btn btn-ghost" disabled={saving} onClick={() => setEditing(false)}>CANCEL</button>
-              {canFree && <button className="btn btn-ghost" disabled={saving} onClick={() => setCodeMode(false)}>화면에서 고치기</button>}
-              <small className="hint" style={{ margin: 0 }}>
-                {html ? 'HTML 원문을 그대로 고칩니다 — 이 로그는 원본 발화가 없어 발화 단위로는 고칠 수 없습니다' : '본문을 그대로 고칩니다'}
-              </small>
-            </div>
-            <KTextarea maxRows={40} value={eBody} onChange={ev => setEBody(ev.target.value)}
-              style={{ minHeight: 320, ...(html ? { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 } : {}) }} />
-          </div>
-        ) : html || editDoc ? (
-          <>
-            {editing && (
-              <p className="hint" style={{ margin: '0 0 10px' }}>
-                편집모드 — 발화 위에 마우스를 올리면 ✎(수정) ＋(아래에 추가) ✕(삭제)가 뜨고, 우클릭 메뉴로도 됩니다. 다 고쳤으면 「편집 끝」
-              </p>
-            )}
-            {/* 원본 스타일·스크립트 유지 — 널 오리진 샌드박스라 사이트 데이터에는 접근 불가 (6.3 격리) */}
-            <LogFrame frameRef={frameRef} html={editDoc ?? srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
-          </>
-        ) : (
-          body
-            ? <div className="log-plain">{body}</div>
-            : fallbackUrl
-              /* 본문 문서가 없거나 못 읽어도, 보관된 원본 파일이 서버에 있으면 그걸 그대로 보여 준다
-                 (v2.0 포크 제보 — 본문 저장이 실패한 로그도 원본만 있으면 읽을 수 있게).
-                 주입이 없어 높이 자동 맞춤은 안 되지만 기본 높이(65vh) 안에서 스크롤로 읽힌다 */
-              ? (
-                <>
-                  <iframe className="log-frame" sandbox="allow-scripts" src={fallbackUrl} title={l.title} />
-                  <p className="hint" style={{ marginTop: 6 }}>본문 문서를 불러오지 못해 보관된 원본 파일로 표시하고 있습니다 — 수정 화면에서 본문을 다시 저장하면 원래대로 돌아갑니다</p>
-                </>
-              )
-              : (
-                <p className="hint">
-                  {bodyFailed
-                    ? '본문 파일을 불러오지 못했습니다 — 새로고침해도 계속되면 수정 화면에서 본문을 다시 등록해 주세요'
-                    : '본문이 비어 있습니다 — 이전 버전에서 등록된 항목이면 삭제 후 다시 등록해 주세요'}
-                </p>
-              )
-        )}
-        {/* 설명문 없이 원본 파일 다운로드 링크만 (4.3 백업) */}
-        <p className="hint" style={{ marginTop: 10 }}>
-          {origFileId && (
-            /^https?:/.test(origFileId)
-              // 서버에 올라간 파일은 링크로 연다 — fetch로 받으면 버킷 CORS 설정이 필요해진다
-              ? (
-                <a href={origFileId} target="_blank" rel="noreferrer" download={origName}
-                  style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
-                  ⤓ 원본 파일 ({origName})
-                </a>
-              ) : (
-                <span style={{ color: 'var(--accent)', cursor: 'var(--cur-pointer,pointer)', fontWeight: 600 }}
-                  onClick={async () => {
-                    // 이 브라우저에 보관된 원본 파일 (4.3 — 백업 목적)
-                    const b = await getBlob(origFileId);
-                    if (!b) return;
-                    const u = URL.createObjectURL(b);
-                    const a = document.createElement('a');
-                    a.href = u; a.download = origName ?? 'log.txt';
-                    a.click();
-                    URL.revokeObjectURL(u);
-                  }}>
-                  ⤓ 원본 파일 ({origName})
-                </span>
-              )
-          )}
-        </p>
-        {/* 이전글/다음글 — 본문 카드 안 (사용자 요청) */}
-        <PrevNext prev={pnOf(pnb.prev)} next={pnOf(pnb.next)} />
-      </div>
-
-      {/* 로그 정보 수정 모달 — 메타 + 본문 교체(파일/직접 수정) + 썸네일 교체(이미지/색) */}
-      <Modal open={eOpen} onClose={() => setEOpen(false)} title="로그 정보 수정"
-        dirty
-        actions={<>
-          <button className="btn btn-ghost" onClick={() => setEOpen(false)}>CANCEL</button>
-          <button className="btn btn-dark" onClick={saveEdit}>SAVE</button>
-        </>}>
+      {/* 편집 도구줄 + 로그 정보 — 새 창 없이 이 화면에서 (사용자 요청) */}
+      {editing && (
+        <div style={{ marginBottom: 12 }}>
+          {editBar}
+          {eOpen && (
+            <div className="panel" style={{ padding: 18, marginBottom: 12 }}>
         <div style={{ display: 'grid', gap: 9 }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <KInput placeholder="시나리오 타이틀 (필수)" value={e.title} onChange={ev => setE(s => ({ ...s, title: ev.target.value }))} />
@@ -976,11 +902,10 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
             </div>
           )}
           {/* 본문 교체 — 기본은 현재 본문 유지 */}
-          <label className="k-label" style={{ margin: '4px 0 0' }}>본문</label>
+          <label className="k-label" style={{ margin: '4px 0 0' }}>본문 파일 교체 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 직접 고치기는 위 화면·HTML 모드에서</span></label>
           <div className="mini-seg" style={{ justifySelf: 'start' }}>
             <button className={bodyMode === 'keep' ? 'on' : ''} onClick={() => setBodyMode('keep')}>현재 유지</button>
             {/* 아래 표시 방식 세그는 본문 교체와 별개 — 저장하면 항상 반영된다 */}
-            <button className={bodyMode === 'text' ? 'on' : ''} onClick={() => { setBodyMode('text'); if (!eText) setEText(bodyText ?? ''); }}>직접 수정</button>
             <button className={bodyMode === 'file' ? 'on' : ''} onClick={() => setBodyMode('file')}>파일 업로드</button>
           </div>
           {bodyMode === 'file' && (
@@ -996,10 +921,6 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
               </div>
             </>
           )}
-          {bodyMode === 'text' && (
-            <KTextarea maxRows={36} style={{ minHeight: 160, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 }}
-              placeholder="HTML 코드 통째 붙여넣기 또는 텍스트 직접 작성" value={eText} onChange={ev => setEText(ev.target.value)} />
-          )}
 
           {/* 본문 표시 방식 (v2.0) — 자동 판별이 직접 쓴 글을 HTML로 오판하는 경우가 있어 직접 고를 수 있게 */}
           <label className="k-label" style={{ margin: '4px 0 0' }}>본문 표시</label>
@@ -1012,7 +933,98 @@ html.lg-free img.lg-sel{outline:2px solid ${accent};outline-offset:2px}
             자동은 내용을 보고 판단합니다 — 직접 쓴 글에 &lt;태그&gt;처럼 보이는 문자가 있으면 HTML로 잘못 볼 수 있으니, 그럴 때 「글자 그대로」를 고르세요.
           </p>
         </div>
-      </Modal>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 본문만 폭 제한 — 헤더는 풀폭 위치 유지 */}
+      {/* 카드는 가름선 길이만큼, 글 폭은 그대로 672 (사용자 요청 — .body-card.wide) */}
+      <div className="panel body-card wide" style={{ padding: 24, ['--bc-in' as string]: '624px' } as React.CSSProperties}>
+        <h2 style={{
+          fontFamily: l.serifTitle ? 'var(--serif)' : "'Noto Serif KR',serif",
+          fontSize: 24, fontWeight: 700,
+          marginBottom: l.catchphrase ? 2 : 18, // 캐치프레이즈가 없으면 본문과 붙지 않게 여백
+          letterSpacing: l.serifTitle ? '.12em' : '.04em',
+        }}>{l.title}</h2>
+        {l.catchphrase && (
+          <p style={{ fontSize: 11.5, color: 'var(--faint)', letterSpacing: '.14em', marginBottom: 16 }}>{/* 목록 티켓에서 줄을 나누려고 넣은 <br>은 여기선 한 줄로 */}{l.catchphrase.replace(/<br\s*\/?>/gi, ' ')}</p>
+        )}
+        {/* 본문 맨 위 이미지·영상 — HTML·글 본문과 별개, 엔터 한 번 친 정도(한 줄)의 간격 — 제목과 사이에도 한 줄 — HTML 본문은 문서 자체 위쪽 여백(약 23px)이 있어 그만큼 더해 이미지 없을 때와 같게 맞춘다 (v2.1 사용자 요청) */}
+        {topUrl && (
+          <div style={{ margin: `${html ? 37 : 14}px 0 1.7em`, textAlign: 'center' }}>
+            {(isVideoRef(bd?.topMediaId) || /\.(mp4|webm|mov|m4v|ogv)$/i.test(bd?.topMediaName ?? ''))
+              ? <video src={topUrl} controls playsInline preload="metadata" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />
+              // eslint-disable-next-line @next/next/no-img-element
+              : <img src={topUrl} alt="" style={{ maxWidth: '100%', height: 'auto', display: 'inline-block' }} />}
+          </div>
+        )}
+        {/* 상단 이미지·영상이 없어도 제목과 본문(HTML 포함) 사이에 한 줄 간격 (v2.1 사용자 요청) */}
+        {!topUrl && <div aria-hidden style={{ height: '1.1em' }} />}
+        {freeEdit ? (
+          /* 원본 발화가 없는 HTML 로그 — 보이는 화면 위에서 바로 오탈자를 고친다 (엔터·지우기 그대로) */
+          <LogFrame frameRef={frameRef} html={srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
+        ) : rawEdit ? (
+          /* 원본 발화가 없는 로그(파일·직접 작성) — 본문 글/HTML 코드를 그대로 고친다 */
+          <KTextarea maxRows={40} value={eBody} onChange={ev => setEBody(ev.target.value)}
+            style={{ minHeight: 320, ...(html ? { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 } : {}) }} />
+        ) : viewCode ? (
+          <KTextarea maxRows={40} readOnly value={bodyText ?? ''}
+            style={{ minHeight: 320, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 }} />
+        ) : html || editDoc ? (
+          <LogFrame frameRef={frameRef} html={editDoc ?? srcDoc} title={l.title} onFrameLoad={onFrameLoad} />
+        ) : (
+          body
+            ? <div className="log-plain">{body}</div>
+            : fallbackUrl
+              /* 본문 문서가 없거나 못 읽어도, 보관된 원본 파일이 서버에 있으면 그걸 그대로 보여 준다
+                 (v2.0 포크 제보 — 본문 저장이 실패한 로그도 원본만 있으면 읽을 수 있게).
+                 주입이 없어 높이 자동 맞춤은 안 되지만 기본 높이(65vh) 안에서 스크롤로 읽힌다 */
+              ? (
+                <>
+                  <iframe className="log-frame" sandbox="allow-scripts" src={fallbackUrl} title={l.title} />
+                  <p className="hint" style={{ marginTop: 6 }}>본문 문서를 불러오지 못해 보관된 원본 파일로 표시하고 있습니다 — 수정 화면에서 본문을 다시 저장하면 원래대로 돌아갑니다</p>
+                </>
+              )
+              : (
+                <p className="hint">
+                  {bodyFailed
+                    ? '본문 파일을 불러오지 못했습니다 — 새로고침해도 계속되면 수정 화면에서 본문을 다시 등록해 주세요'
+                    : '본문이 비어 있습니다 — 이전 버전에서 등록된 항목이면 삭제 후 다시 등록해 주세요'}
+                </p>
+              )
+        )}
+        {/* 설명문 없이 원본 파일 다운로드 링크만 (4.3 백업) */}
+        <p className="hint" style={{ marginTop: 10 }}>
+          {origFileId && (
+            /^https?:/.test(origFileId)
+              // 서버에 올라간 파일은 링크로 연다 — fetch로 받으면 버킷 CORS 설정이 필요해진다
+              ? (
+                <a href={origFileId} target="_blank" rel="noreferrer" download={origName}
+                  style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
+                  ⤓ 원본 파일 ({origName})
+                </a>
+              ) : (
+                <span style={{ color: 'var(--accent)', cursor: 'var(--cur-pointer,pointer)', fontWeight: 600 }}
+                  onClick={async () => {
+                    // 이 브라우저에 보관된 원본 파일 (4.3 — 백업 목적)
+                    const b = await getBlob(origFileId);
+                    if (!b) return;
+                    const u = URL.createObjectURL(b);
+                    const a = document.createElement('a');
+                    a.href = u; a.download = origName ?? 'log.txt';
+                    a.click();
+                    URL.revokeObjectURL(u);
+                  }}>
+                  ⤓ 원본 파일 ({origName})
+                </span>
+              )
+          )}
+        </p>
+        {/* 이전글/다음글 — 본문 카드 안 (사용자 요청) */}
+        <PrevNext prev={pnOf(pnb.prev)} next={pnOf(pnb.next)} />
+      </div>
+
 
       {/* 썸네일 크롭 편집기 (6.1 — 16:9 티켓 규격) */}
       {/* 새로 고른 이미지가 있으면 그것을, 「현재 유지」면 지금 썸네일을 대상으로 */}

@@ -563,7 +563,23 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
           </>
         )}
 
-        <SecTitle>헤더</SecTitle>
+        <div style={{ margin: '8px 0 0', paddingTop: 12, borderTop: '1px solid var(--line)', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px 14px', flexWrap: 'wrap' }}>
+          <span>헤더</span>
+          <span style={{ fontWeight: 400 }}>
+            <KCheck label="헤더 이미지 없을 때 배경 직접 지정" checked={headerBgCustom} onChange={setHeaderBgCustom} />
+          </span>
+        </div>
+        {headerBgCustom && (
+          <div className="cf-stack">
+            <div className="cf-row">
+              <ColorField value={headerBgG1} onChange={setHeaderBgG1} />
+              <span style={{ color: 'var(--faint)', fontSize: 11 }}>→</span>
+              <ColorField value={headerBgG2} onChange={setHeaderBgG2} />
+              <span className="cp-lb" style={{ marginLeft: 8 }}>각도</span>
+              <KStep value={headerBgAngle} min={0} max={360} step={15} suffix="°" onChange={setHeaderBgAngle} />
+            </div>
+          </div>
+        )}
         {/* 헤더 이미지 (v1.5) — 상단 풀폭 블러 + 아래로 페이드아웃 · 위치 크롭(원본 무손실) */}
         <label className="k-label" style={{ margin: 0 }}>
           헤더 이미지 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 상세 상단에 풀폭 블러로 깔리고 아래로 갈수록 투명해짐 (선택)</span>
@@ -605,44 +621,29 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                 onClick={() => { setHeaderFile(null); setHeaderUrl(''); setHeaderRemoved(true); setHeaderCrop(undefined); }}>제거</button>
             </>
           )}
+          {/* 헤더 밝기 (사용자 요청 — 어두운 헤더 위에서 멤버 카드 글자가 묻힌다). 0이면 예전처럼 어둡게 */}
+          <div className="cf-row" style={{ marginLeft: 'auto', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+            <span className="cp-lb">헤더 밝게</span>
+            <KStep value={headerTone} min={0} max={80} step={5} suffix="%" onChange={setHeaderTone} />
+          </div>
         </div>
+        <p className="hint" style={{ margin: '-4px 0 0', textAlign: 'right' }}>헤더 밝게: 0 = 원래 어둡기 · 높을수록 페이지 바탕색이 덮여 환해집니다</p>
         {headerCropOpen && (headerUrl || (!headerRemoved && initHeaderId)) && (
           <HeaderCrop src={headerUrl} refId={!headerUrl ? initHeaderId : undefined} crop={headerCrop}
             onClose={() => setHeaderCropOpen(false)}
             onApply={c => { setHeaderCrop(c); setHeaderCropOpen(false); }} />
         )}
 
-        {/* 헤더 이미지가 없을 때 대신 깔 배경 (v2.0 사용자 요청) — 디자인 탭 배경 설정과 같은 방식.
-            지정하지 않으면 예전처럼 그 자리엔 아무것도 안 그린다. AU마다 따로 정할 수 있다 */}
-        {(
-          <div style={{ marginTop: 10 }}>
-            <KCheck label="헤더 이미지 없을 때 배경 직접 지정" checked={headerBgCustom} onChange={setHeaderBgCustom} />
-            {headerBgCustom && (
-              <div className="cf-stack" style={{ marginTop: 8 }}>
-                <div className="cf-row">
-                  <ColorField value={headerBgG1} onChange={setHeaderBgG1} />
-                  <span style={{ color: 'var(--faint)', fontSize: 11 }}>→</span>
-                  <ColorField value={headerBgG2} onChange={setHeaderBgG2} />
-                </div>
-                <div className="cf-row">
-                  <span className="cp-lb">각도</span>
-                  <KStep value={headerBgAngle} min={0} max={360} step={15} suffix="°" onChange={setHeaderBgAngle} />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-        {/* 헤더 밝기 (사용자 요청 — 어두운 헤더 위에서 멤버 카드 글자가 묻힌다). 0이면 예전처럼 어둡게 */}
-        <div className="cf-row" style={{ marginTop: 10 }}>
-          <span className="cp-lb">헤더 밝게</span>
-          <KStep value={headerTone} min={0} max={80} step={5} suffix="%" onChange={setHeaderTone} />
-          <span className="hint" style={{ margin: 0 }}>0 = 원래 어둡기 · 높을수록 페이지 바탕색이 덮여 환해집니다</span>
-        </div>
 
         {/* 멤버 카드 · 한마디 — 상단 좌/우 캐릭터별로 한 덩어리 (이름 크기 → 한마디 → 폰트·크기 → 색) */}
         {pairMembers.length > 0 && (
           <>
-            <SecTitle>멤버 카드 · 한마디 <small style={{ fontWeight: 400, color: 'var(--faint)' }}>— 상단 좌/우 캐릭터별 · 줄을 바꾸려면 &lt;br&gt; 입력</small></SecTitle>
+            <div style={{ margin: '8px 0 0', paddingTop: 12, borderTop: '1px solid var(--line)', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px 14px', flexWrap: 'wrap' }}>
+              <span>멤버 카드 · 한마디 <small style={{ fontWeight: 400, color: 'var(--faint)' }}>— 상단 좌/우 캐릭터별 · 줄을 바꾸려면 &lt;br&gt; 입력</small></span>
+              <span style={{ fontWeight: 400 }}>
+                <KCheck label="한마디 테두리 1px (좌/우 공통)" checked={quoteLine} onChange={setQuoteLine} />
+              </span>
+            </div>
             {pairMembers.map((m, i) => {
               const nm = memberNames?.[m.charId] ?? m.charId;
               const qc = quoteColors[m.charId];
@@ -650,33 +651,37 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
               return (
                 <div key={m.charId} style={{ border: '1.5px solid var(--line)', borderRadius: 10, padding: '12px 14px', display: 'grid', gap: 10 }}>
                   <b style={{ fontSize: 12.5 }}>{i === 0 ? '왼쪽' : '오른쪽'} · {nm}</b>
-                  {/* 이름 크기 (v2.0 사용자 확정) — 자동으로 줄이지 않고 직접 정한다 */}
-                  <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                    <span className="cp-lb" style={{ width: 62, flexShrink: 0 }}>이름 크기</span>
-                    <KCheck label="Bold" checked={nameBolds[m.charId] ?? true}
-                      onChange={(v: boolean) => setNameBolds(s => ({ ...s, [m.charId]: v }))} />
-                    <KStep value={nameSizes[m.charId] ?? 17}
-                      onChange={(v: number) => setNameSizes(s => ({ ...s, [m.charId]: v }))}
-                      min={10} max={32} step={1} suffix="px" />
-                  </div>
+                  {/* 한마디 작성 — 가장 위 */}
                   <KInput value={quotes[m.charId] ?? ''}
                     onChange={e => setQuotes(s => ({ ...s, [m.charId]: e.target.value }))}
                     placeholder="한마디 — 비우면 표시하지 않습니다" />
-                  {/* 한마디 폰트·크기 — 기본은 자관 본문 폰트 굵게 12pt (자캐 한마디와 같음) */}
-                  <div className="cf-row">
-                    <span className="cp-lb" style={{ width: 62, flexShrink: 0 }}>폰트</span>
-                    <KSelect value={qc?.font ?? ''}
-                      onChange={(v: string) => setQc({ font: v })}
-                      options={[{ value: '', label: '본문 폰트 따라가기 (굵게)' }, ...fonts.map(f => ({ value: f.id, label: <span style={{ fontFamily: deVarFamily(f.family) }}>{f.name}</span> }))]} />
+                  {/* 이름 크기 / 폰트 / 크기 — 한 줄에 */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px 14px', flexWrap: 'wrap' }}>
+                    <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                      <span className="cp-lb">이름</span>
+                      <KCheck label="Bold" checked={nameBolds[m.charId] ?? true}
+                        onChange={(v: boolean) => setNameBolds(s => ({ ...s, [m.charId]: v }))} />
+                      <KStep value={nameSizes[m.charId] ?? 17}
+                        onChange={(v: number) => setNameSizes(s => ({ ...s, [m.charId]: v }))}
+                        min={10} max={32} step={1} suffix="px" />
+                    </div>
+                    <div className="cf-row" style={{ flexWrap: 'nowrap', flex: 1, minWidth: 170 }}>
+                      <span className="cp-lb" style={{ whiteSpace: 'nowrap' }}>폰트</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <KSelect value={qc?.font ?? ''}
+                          onChange={(v: string) => setQc({ font: v })}
+                          options={[{ value: '', label: '본문 폰트 따라가기 (굵게)' }, ...fonts.map(f => ({ value: f.id, label: <span style={{ fontFamily: deVarFamily(f.family) }}>{f.name}</span> }))]} />
+                      </div>
+                    </div>
+                    <div className="cf-row" style={{ flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                      <span className="cp-lb">크기</span>
+                      <KStep value={qc?.size ?? 12} min={6} max={40} step={1} suffix="pt"
+                        onChange={(v: number) => setQc({ size: v })} />
+                    </div>
                   </div>
+                  {/* 히어로 대사 색 (v1.9 사용자 요청) — 글씨색·따옴표색 (직접 헥스 입력 가능) */}
                   <div className="cf-row">
-                    <span className="cp-lb" style={{ width: 62, flexShrink: 0 }}>크기</span>
-                    <KStep value={qc?.size ?? 12} min={6} max={40} step={1} suffix="pt"
-                      onChange={(v: number) => setQc({ size: v })} />
-                  </div>
-                  {/* 히어로 대사 색 (v1.9 사용자 요청) — 글씨색·따옴표색 */}
-                  <div className="cf-row">
-                    <span className="cp-lb" style={{ width: 62, flexShrink: 0 }}>글씨</span>
+                    <span className="cp-lb">글씨</span>
                     <ColorField value={qc?.fg ?? '#d7dae0'} onChange={hex => setQc({ fg: hex })} />
                     <span className="cp-lb">따옴표</span>
                     <ColorField value={qc?.mark ?? '#c96a73'} onChange={hex => setQc({ mark: hex })} />
@@ -684,8 +689,6 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                 </div>
               );
             })}
-            {/* 테두리는 좌/우가 한 값을 함께 쓴다 */}
-            <KCheck label="한마디 테두리 1px (글씨색보다 조금 어둡게 자동 · 좌/우 공통)" checked={quoteLine} onChange={setQuoteLine} />
           </>
         )}
 
@@ -813,30 +816,21 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
           <h4>보기</h4>
           <div style={{ display: 'grid', gap: 9 }}>
             {/* 처음 보이는 이미지 (v2.1 사용자 요청) — 전신 / 일러스트. 전신이 하나도 없으면 일러스트만 보인다 */}
-            <div>
-              <span className="cp-lb" style={{ display: 'block', marginBottom: 6 }}>처음 보이는 이미지{auObj ? ' (이 AU)' : ''}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span className="cp-lb">처음 보이는 이미지{auObj ? ' (이 AU)' : ''}</span>
               <div className="mini-seg">
                 <button className={illustMode === 'duo' ? 'on' : ''} onClick={() => setIllustMode('duo')}>전신</button>
                 <button className={illustMode === 'one' ? 'on' : ''} onClick={() => setIllustMode('one')}>일러스트</button>
               </div>
-              <small className="hint" style={{ display: 'block', marginTop: 4 }}>페이지를 열었을 때 먼저 보이는 쪽 — 스위치로 언제든 바꿔 볼 수 있습니다. 전신이 없으면 일러스트만 보입니다</small>
             </div>
             {/* 문답 답변 가리기 (v2.0 사용자 요청) — 방문자에게 답변 내용을 안 보이게.
                 자관 전체 설정이라 AU 편집에서는 두지 않는다 */}
             {!auObj && (
               <div>
                 <KCheck label="문답 답변 숨기기" checked={qaHide} onChange={setQaHide} />
-                <p className="hint" style={{ margin: '5px 0 0', lineHeight: 1.6 }}>
-                  질문은 그대로 두고 <b>답변 내용만</b> 가립니다 — 관리자와 이 자관 캐릭터에
-                  권한을 받은 회원만 볼 수 있습니다.
-                  {qaHide && (
-                    <>
-                      <br />
-                      <b style={{ color: 'var(--accent)' }}>다만 화면에서 가리는 것이라 완전한 차단은 아닙니다.</b>{' '}
-                      답변은 공개로 저장돼 있어 마음먹고 찾아보는 사람에게는 보일 수 있으니,
-                      정말 알려지면 안 되는 내용은 적지 말아 주세요.
-                    </>
-                  )}
+                <p className="hint" style={{ margin: '5px 0 0' }}>
+                  관리자와 권한을 받은 회원만 답변을 볼 수 있습니다.
+                  {qaHide && <> 화면에서만 가리는 것이라 완전한 차단은 아닙니다.</>}
                 </p>
               </div>
             )}
@@ -872,13 +866,6 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
                   </div>
                 </div>
               )}
-              <p className="hint" style={{ margin: '6px 0 0' }}>
-                {auObj && themeFollow
-                  ? '이 AU는 원본 자관의 페이지 테마를 그대로 사용합니다'
-                  : themeMode === 'custom'
-                  ? '이 페이지에 들어가면 홈페이지 전체 팔레트가 이 색 기준으로 전환되고, 벗어나면 원래 테마로 돌아옵니다'
-                  : '이 페이지도 홈페이지 테마를 그대로 사용합니다'}
-              </p>
             </div>
             {/* 페이지 배경 (v2.0 사용자 요청) — 이 페이지에 있는 동안의 바탕 그라데이션. AU마다 따로 */}
             {(
@@ -916,7 +903,7 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
             )}
             {/* 양옆 멤버 카드 글씨색 (사용자 요청) — 안 정하면 테마에서 자동 */}
             <div>
-              <KCheck label="멤버 카드 글씨색 직접 지정 (캐치프레이즈·정보 항목)" checked={mcCustom} onChange={setMcCustom} />
+              <KCheck label="캐치프레이즈·정보 항목 글씨색 직접 지정" checked={mcCustom} onChange={setMcCustom} />
               {mcCustom && (
                 /* 한 줄에 하나씩 (사용자 요청 — 한 줄에 셋을 두니 글자가 겹쳤다) */
                 <div className="cf-stack" style={{ marginTop: 8, display: 'grid', gap: 8 }}>
@@ -938,7 +925,7 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
             {/* 그림자 (v2.0 사용자 요청) — 어떤 색으로 얼마나 진하게 깔릴지. 자관명과 전신에 함께 걸린다 */}
             {(
               <div>
-                <KCheck label="그림자 직접 지정 (자관명·전신)" checked={shadowCustom} onChange={setShadowCustom} />
+                <KCheck label="자관명·전신 그림자 직접 지정" checked={shadowCustom} onChange={setShadowCustom} />
                 {shadowCustom && (
                   <div className="cf-stack" style={{ marginTop: 8 }}>
                     <div className="cf-row">
@@ -1007,7 +994,7 @@ export function RelForm({ initial, auId, myChars, memberNames, existingIds, onSa
             {siteAdmin && !auId && (
               <div style={{ display: 'grid', gap: 6 }}>
                 <label className="k-label" style={{ margin: 0 }}>수정 가능 회원 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 지정한 회원이 이 자관을 수정할 수 있습니다</span></label>
-                <GrantsEditor value={relGrants} onChange={v => setRelGrants(v.map(g => ({ ...g, level: 'edit' as const })))} />
+                <GrantsEditor fixedLevel="edit" value={relGrants} onChange={v => setRelGrants(v.map(g => ({ ...g, level: 'edit' as const })))} />
               </div>
             )}
           </div>
