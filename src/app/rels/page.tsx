@@ -75,16 +75,8 @@ export default function RelsPage() {
                   {r.name}
                   {r.visibility === 'member' && <span className="pill" style={{ marginLeft: 6 }}>멤버</span>}
                 </b>
-                <span>
-                  {priv ? '관리자에게만 표시됨'
-                    : memberLocked ? '로그인 시 열람 가능'
-                    : `${r.catchphrase.replace(/ /g, '')} · ${r.members.length}인`}
-                </span>
-                {r.members.length > 0 && (
-                  <div className="who">
-                    {r.members.map(m => <i key={m.charId} style={{ background: colorOf(m.charId) }} />)}
-                  </div>
-                )}
+                {/* 카드 아래는 자관명만 — 캐치프레이즈·인원수·멤버 색 점은 뺀다 (사용자 요청). 접근 제한 안내만 남김 */}
+                {(priv || memberLocked) && (<span>{priv ? '관리자에게만 표시됨' : '로그인 시 열람 가능'}</span>)}
               </div>
             </NavBox>
           );
