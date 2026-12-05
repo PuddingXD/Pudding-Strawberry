@@ -321,15 +321,6 @@ function CharDetailInner() {
 
         {/* 우측 정보 패널 — 최상단 캐릭터 이름 크게 (v1.6) · AU면 그 AU의 이름·폰트 */}
         <div className="panel profile-info" ref={infoRef} style={{ fontFamily: familyOf(eff.bodyFontId) }}>
-          {/* 크기는 캐릭터마다 직접 정한다 (등록·수정의 「이름 크기」) — 자동으로 줄이면
-              이름 길이에 따라 어중간해져서, 정한 크기를 그대로 쓴다 (v2.0 사용자 확정) */}
-          <div style={{
-            fontFamily: familyOf(eff.fontId) ?? 'var(--serif)', fontSize: eff.nameSize ?? 38,
-            // 굵기는 끌 수 있다 (v2.0 사용자 요청 — 폰트에 따라 볼드가 안 어울린다). 기본은 지금처럼 굵게
-            fontWeight: (eff.nameBold ?? true) ? 600 : 400,
-            letterSpacing: '.2em', lineHeight: 1.1,
-          }}>{eff.name}</div>
-          <div className="sub" style={{ marginBottom: 14 }}>{eff.sub}</div>
           {/* 이 캐릭터가 들어간 자관 — 누르면 그 자관 페이지로 바로 (자관 쪽 멤버 카드 → 프로필의 반대 방향).
               AU를 보는 중이면 그 AU 페이지로 */}
           {myRels.length > 0 && (
@@ -339,6 +330,15 @@ function CharDetailInner() {
               ))}
             </div>
           )}
+          {/* 크기는 캐릭터마다 직접 정한다 (등록·수정의 「이름 크기」) — 자동으로 줄이면
+              이름 길이에 따라 어중간해져서, 정한 크기를 그대로 쓴다 (v2.0 사용자 확정) */}
+          <div style={{
+            fontFamily: familyOf(eff.fontId) ?? 'var(--serif)', fontSize: eff.nameSize ?? 38,
+            // 굵기는 끌 수 있다 (v2.0 사용자 요청 — 폰트에 따라 볼드가 안 어울린다). 기본은 지금처럼 굵게
+            fontWeight: (eff.nameBold ?? true) ? 600 : 400,
+            letterSpacing: '.2em', lineHeight: 1.1,
+          }}>{eff.name}</div>
+          <div className="sub" style={{ marginBottom: 14 }}>{eff.sub}</div>
           {/* 한마디 — 이름 · 캐치프레이즈 · 한마디 · 탭 정보 순서 (사용자 요청) */}
           {eff.quote?.trim() && (
             <div className="profile-quote in-info" style={{
