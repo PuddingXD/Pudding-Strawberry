@@ -3559,7 +3559,7 @@ function FontRow({ f }: { f: FontDef }) {
         <b style={{ fontFamily: familyOf(f.id), fontSize: 15 }}>{f.name} — 가나다 ABC 123</b>
         <small style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {f.fileId
-            ? `업로드 파일 — ${f.fileName ?? '폰트 파일'}${f.pairId ? ` · 한글 페어: ${fonts.find(x => x.id === f.pairId)?.name ?? ''}` : ''}`
+            ? `업로드 파일 — ${f.files?.length ? `굵기 ${[...new Set(f.files.map(x => x.weight))].join('·')} 합침` : (f.fileName ?? '폰트 파일')}${f.pairId ? ` · 한글 페어: ${fonts.find(x => x.id === f.pairId)?.name ?? ''}` : ''}`
             : `${fontCssUrl(f) ?? (f.locked ? '사이트 기본 폰트 스택 — 별도 URL 없음' : '사이트 CSS에서 로드')}${f.pairId ? ` · 한글 페어: ${fonts.find(x => x.id === f.pairId)?.name ?? ''}` : ''}`}
         </small>
       </div>
@@ -3582,7 +3582,7 @@ function FontRow({ f }: { f: FontDef }) {
 
 /** 폰트 탭 (5.1) — 내장 폰트도 수정·삭제 가능 · 웹폰트 URL 등록. 파일 업로드·페어링은 후속 */
 function FontPane() {
-  const { fonts, hiddenCount, addFont, addFontFile, restoreBuiltins } = useFonts();
+  const { fonts, hiddenCount, addFont, addFontFile, addFontFiles, restoreBuiltins } = useFonts();
   const toast = useToast();
   const [name, setName] = useState('');
   const [family, setFamily] = useState('');
@@ -3592,10 +3592,21 @@ function FontPane() {
   const [webPair, setWebPair] = useState('');
   // 폰트 파일 업로드 (v1.9) — 표시 이름은 파일명 그대로 (EDIT에서 수정 가능, 사용자 확정)
   const [upPair, setUpPair] = useState('');
-  const uploadFontFile = async (f: File | undefined) => {
-    if (!f) return;
-    const name = f.name.replace(/\.(woff2?|ttf|otf)$/i, '');
-    if (await addFontFile(name, f, upPair || undefined)) { setUpPair(''); toast(`「${name}」 폰트가 등록되었습니다`); }
+  // 여러 개를 한꺼번에 고르면 굵기별 파일로 보고 폰트 하나로 합친다 (파일 이름에서 Bold·Light 등을 읽는다)
+  const uploadFontFile = async (fl: File[] | FileList | undefined) => {
+    const files = Array.from(fl ?? []).filter(f => /\.(woff2?|ttf|otf)$/i.test(f.name));
+    if (!files.length) return;
+    if (files.length === 1) {
+      const f = files[0];
+      const name = f.name.replace(/\.(woff2?|ttf|otf)$/i, '');
+      if (await addFontFile(name, f, upPair || undefined)) { setUpPair(''); toast(`「${name}」 폰트가 등록되었습니다`); }
+      return;
+    }
+    const r = await addFontFiles(files, upPair || undefined);
+    if (r) {
+      setUpPair('');
+      toast(`「${r.name}」 — 굵기 ${r.weights.join('·')}을(를) 한 폰트로 합쳐 등록했습니다${r.skipped.length ? ` (굵기가 겹쳐 뺀 파일 ${r.skipped.length}개)` : ''}`);
+    }
   };
 
   return (
@@ -3643,16 +3654,16 @@ function FontPane() {
 
       {/* 폰트 파일 업로드 (v1.9) — woff2·woff·ttf·otf + 영문 폰트의 한글 페어링 */}
       <div style={{ display: 'grid', gap: 8, marginTop: 16 }}>
-        <label className="k-label" style={{ margin: 0 }}>폰트 파일 업로드 — woff2·woff·ttf·otf</label>
+        <label className="k-label" style={{ margin: 0 }}>폰트 파일 업로드 — woff2·woff·ttf·otf <span style={{ fontWeight: 400, color: 'var(--faint)' }}>(굵기별 파일은 여러 개를 한꺼번에 고르면 폰트 하나로 합쳐집니다)</span></label>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <span className="cp-lb">한글 페어</span>
           <KSelect minWidth={160} value={upPair} onChange={setUpPair}
             options={[{ value: '', label: '페어 없음' }, ...fonts.map(f => ({ value: f.id, label: f.name }))]} />
           <label className="btn btn-dark" style={{ whiteSpace: 'nowrap', cursor: 'var(--cur-pointer,pointer)' }}
-            {...fileDrop(fl => uploadFontFile(fl[0]))}>
+            {...fileDrop(fl => uploadFontFile(fl))}>
             ↑ 파일 선택
-            <input type="file" accept=".woff2,.woff,.ttf,.otf" style={{ display: 'none' }}
-              onChange={e => { uploadFontFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <input type="file" accept=".woff2,.woff,.ttf,.otf" multiple style={{ display: 'none' }}
+              onChange={e => { const fl = Array.from(e.target.files ?? []); e.target.value = ''; uploadFontFile(fl); }} />
           </label>
         </div>
         <p className="hint">표시 이름은 파일명 그대로 등록 — 목록의 [EDIT]에서 수정. 한글 미지원 폰트라면 한글 페어를 지정 — 한글 글자는 페어 폰트로 표시됩니다.</p>

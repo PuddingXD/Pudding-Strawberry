@@ -19,6 +19,9 @@ export interface FontDef {
   locked?: boolean;    // 사이트 기본 폰트 — 삭제 불가 (폴백 스택이라 URL 없음)
   fileId?: string;     // 업로드한 폰트 파일 (IndexedDB — woff2/woff/ttf/otf, v1.9)
   fileName?: string;   // 업로드 파일 이름 (목록 표시용)
+  /** 굵기별 파일을 한꺼번에 올린 경우 — 한 폰트로 합쳐서 굵기마다 해당 파일을 쓴다.
+   *  (fileId·fileName은 대표 한 벌 — 옛 코드가 「업로드 폰트」인지 알아보는 용도로 그대로 둔다) */
+  files?: { fileId: string; fileName: string; weight: number; italic?: boolean }[];
   pairId?: string;     // 영문 폰트일 때 한글 폴백 페어 — 목록의 다른 폰트 id (v1.9)
 }
 
@@ -111,6 +114,8 @@ interface FontCtx {
   discardRoles: () => void;                      // 역할 폰트 드래프트 폐기
   addFont: (name: string, family: string, cssUrl: string, pairId?: string) => boolean;
   addFontFile: (name: string, file: File, pairId?: string) => Promise<boolean>;  // 파일 업로드 등록 (v1.9)
+  /** 굵기별 파일 여러 개 → 폰트 하나로 합쳐 등록. 결과: 합친 굵기 목록 (실패 시 null) */
+  addFontFiles: (files: File[], pairId?: string, name?: string) => Promise<{ name: string; weights: number[]; skipped: string[] } | null>;
   setFontPair: (id: string, pairId?: string) => void;                            // 한글 페어 지정/해제 (v1.9)
   updateFont: (id: string, patch: { name: string; family: string; cssUrl: string }) => boolean;
   removeFont: (id: string) => void;              // 내장이면 숨김, 커스텀이면 삭제
@@ -120,6 +125,20 @@ interface FontCtx {
 }
 
 const Ctx = createContext<FontCtx | null>(null);
+
+/** 파일 이름에서 굵기 읽기 — ResourceHanRoundedJP-ExtraLight.ttf → 200 · 알아보지 못하면 400 */
+export function weightOfFileName(fileName: string): { weight: number; italic: boolean; key: number } {
+  const n = fileName.replace(/\.(woff2?|ttf|otf)$/i, '').toLowerCase().replace(/[^a-z]/g, '');
+  const italic = /italic|oblique/.test(n);
+  // 긴 이름부터 — extralight가 light로, semibold가 bold로 읽히지 않게
+  const table: [RegExp, number][] = [
+    [/extralight|ultralight|extrathin/, 200], [/extrabold|ultrabold/, 800], [/semibold|demibold/, 600],
+    [/thin|hairline/, 100], [/light/, 300], [/medium/, 500], [/bold/, 700], [/heavy|black|ultra/, 900],
+    [/regular|normal|book|roman/, 400],
+  ];
+  for (const [re, w] of table) if (re.test(n)) return { weight: w, italic, key: /regular/.test(n) ? 2 : 1 };
+  return { weight: 400, italic, key: 0 };   // key: 같은 굵기가 겹칠 때 Regular > 다른 이름 > 판별 못 한 것
+}
 
 function ensureLink(id: string, href: string) {
   const ex = document.getElementById(id) as HTMLLinkElement | null;
@@ -165,24 +184,30 @@ export function FontProvider({ children }: { children: React.ReactNode }) {
   }, [st]);
 
   // 업로드 폰트 파일 로드 (v1.9) — IndexedDB blob → FontFace 등록 (폰트당 1회)
+  // 굵기별 파일(files)이 있으면 파일마다 굵기(weight)를 달아 등록 — 같은 이름 하나로 합쳐진다
   const loadedFiles = useRef<Set<string>>(new Set());
   useEffect(() => {
-    pool.forEach(f => {
-      if (!f.fileId || loadedFiles.current.has(f.id)) return;
-      loadedFiles.current.add(f.id);
+    const loadOne = (fam: string, fileId: string, weight?: number, italic?: boolean) => {
+      const desc: FontFaceDescriptors = weight ? { weight: String(weight), style: italic ? 'italic' : 'normal' } : {};
       /* 서버 모드의 파일은 저장소 공개 URL — **폰트는 CORS 강제 자원**이라 저장소가 허용 헤더를
          안 주면 직접 로드가 조용히 거부된다 (v2.0 사용자 제보 — 「등록한 폰트가 적용이 안 돼요」,
          화면 전체가 폴백 세리프로 남던 원인). 같은 출처 중계(/api/font)로 받아 CORS를 피한다 */
-      if (/^https?:/.test(f.fileId)) {
-        const face = new FontFace(f.family, `url("/api/font?u=${encodeURIComponent(f.fileId)}")`);
+      if (/^https?:/.test(fileId)) {
+        const face = new FontFace(fam, `url("/api/font?u=${encodeURIComponent(fileId)}")`, desc);
         face.load().then(fc => document.fonts.add(fc)).catch(() => { /* 접근 불가 — 폴백 렌더 */ });
         return;
       }
-      getBlob(f.fileId).then(b => {
+      getBlob(fileId).then(b => {
         if (!b) return;
-        const face = new FontFace(f.family, `url(${URL.createObjectURL(b)})`);
+        const face = new FontFace(fam, `url(${URL.createObjectURL(b)})`, desc);
         face.load().then(fc => document.fonts.add(fc)).catch(() => { /* 손상 파일 — 폴백 렌더 */ });
       });
+    };
+    pool.forEach(f => {
+      if (!f.fileId || loadedFiles.current.has(f.id)) return;
+      loadedFiles.current.add(f.id);
+      if (f.files?.length) f.files.forEach(x => loadOne(f.family, x.fileId, x.weight, x.italic));
+      else loadOne(f.family, f.fileId);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st]);
@@ -257,6 +282,40 @@ export function FontProvider({ children }: { children: React.ReactNode }) {
       }],
     }));
     return true;
+  }, []);
+
+  // 굵기별 파일 여러 개를 한 폰트로 합쳐 등록 — 파일 이름에서 굵기를 읽고, 같은 굵기가 겹치면 Regular 쪽을 남긴다
+  const addFontFiles = useCallback(async (files: File[], pairId?: string, nameIn?: string) => {
+    if (!files.length) return null;
+    const picked = new Map<string, { file: File; weight: number; italic: boolean; key: number }>();
+    const skipped: string[] = [];
+    for (const file of files) {
+      const w = weightOfFileName(file.name);
+      const k = `${w.weight}${w.italic ? 'i' : ''}`;
+      const cur = picked.get(k);
+      if (!cur) picked.set(k, { file, ...w });
+      else if (w.key > cur.key) { skipped.push(cur.file.name); picked.set(k, { file, ...w }); }
+      else skipped.push(file.name);
+    }
+    const list = [...picked.values()].sort((a, b) => a.weight - b.weight);
+    const stored: NonNullable<FontDef['files']> = [];
+    for (const x of list) {
+      stored.push({ fileId: await putBlob(x.file), fileName: x.file.name, weight: x.weight, italic: x.italic || undefined });
+    }
+    // 표시 이름 — 첫 파일 이름에서 확장자와 굵기 말(-Bold 등)을 뗀 것 (직접 정하면 그대로)
+    const base = list[0].file.name.replace(/\.(woff2?|ttf|otf)$/i, '')
+      .replace(/[-_ ]*(extralight|ultralight|extrabold|ultrabold|semibold|demibold|thin|hairline|light|medium|bold|heavy|black|regular|normal|book|italic|oblique)+$/i, '') || list[0].file.name;
+    const name = (nameIn ?? base).trim() || base;
+    const id = newId();
+    const rep = stored.find(s => s.weight === 400 && !s.italic) ?? stored[0];
+    apply(s => ({
+      ...s,
+      custom: [...s.custom, {
+        id, name, family: `upfont-${id}`,
+        fileId: rep.fileId, fileName: `${stored.length}개 굵기`, files: stored, pairId: pairId || undefined,
+      }],
+    }));
+    return { name, weights: [...new Set(stored.map(s => s.weight))], skipped };
   }, []);
 
   const setFontPair = useCallback((id: string, pairId?: string) => {
@@ -338,7 +397,7 @@ export function FontProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={{
       fonts, hiddenCount: st.hidden.length, roles, setRole, rolesDirty, saveRoles, discardRoles,
-      addFont, addFontFile, setFontPair, updateFont, removeFont, resetFont, restoreBuiltins, familyOf,
+      addFont, addFontFile, addFontFiles, setFontPair, updateFont, removeFont, resetFont, restoreBuiltins, familyOf,
     }}>
       {children}
     </Ctx.Provider>
