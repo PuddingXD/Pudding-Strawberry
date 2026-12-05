@@ -460,7 +460,8 @@
 }
 /* 한마디 — 정보 칸 안, 캐치프레이즈 아래 (왼쪽 정렬, 아래 탭 정보와 선으로 나눔) */
 .profile-quote.in-info{
-  text-align:left;padding:0 0 18px;margin:-2px 0 18px;
+  text-align:left;padding:0;margin:-2px 0 1.7em;   /* 아래 여백 = 한 줄 (한마디가 여러 줄이어도 글자 크기에 맞춰 한 줄만큼) */
+  line-height:1.7;
   font-family:inherit;font-weight:700;font-size:calc(12pt*var(--fs,1));color:var(--sub);
   border:0;
 }
@@ -617,3 +618,8 @@ a.nlb{color:inherit;text-decoration:none}
   color:color-mix(in srgb,var(--accent) 72%,#2a1830);font-size:calc(22px*var(--fs,1))}   /* 상자 없이 기호만, 테마색을 진하게 (사용자 요청 — 흰 상자는 튀었다) */
 .rel-doc-icons a:hover{background:color-mix(in srgb,var(--accent) 14%,transparent);border:0;opacity:1;
   color:color-mix(in srgb,var(--accent) 85%,#2a1830)}
+
+/* 자관 상단 좌/우 한마디 — 여러 줄(<br>)일 수 있다. 줄 사이 간격을 잡고, 한마디가 있으면 아래 본문과의 간격을
+   한 줄(글자 15px × 줄간격 1.7)만큼 둔다 — 한마디는 아래 끝을 기준으로 위로 늘어난다 */
+.rel-hero .quote{line-height:1.7}
+.rel-hero:has(.quote)+.rel-body{margin-top:calc(10px + 25.5px*var(--fs,1))}

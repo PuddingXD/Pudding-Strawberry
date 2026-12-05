@@ -250,14 +250,14 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
         </>}
 
         {/* 한마디 — 대표 아트 위에 가운데 정렬로 표시 */}
-        <label className="k-label" style={{ margin: 0 }}>한마디 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 이름·캐치프레이즈 아래 표시 (비우면 안 보임)</span></label>
+        <label className="k-label" style={{ margin: 0 }}>한마디 <span style={{ fontWeight: 400, color: 'var(--faint)' }}>— 이름·캐치프레이즈 아래 표시 (비우면 안 보임 · 줄을 바꾸려면 &lt;br&gt; · 색을 안 정하면 대표 테마색을 따라감)</span></label>
         <KInput placeholder="한마디" value={quote} onChange={e => setQuote(e.target.value)} />
         {quote.trim() && (
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="cp-lb">글씨</span>
-            <ColorField value={quoteColor ?? '#d7dae0'} onChange={setQuoteColor} />
+            <ColorField value={quoteColor ?? color} onChange={setQuoteColor} />
             <span className="cp-lb">따옴표</span>
-            <ColorField value={quoteMarkColor ?? '#c96a73'} onChange={setQuoteMarkColor} />
+            <ColorField value={quoteMarkColor ?? color} onChange={setQuoteMarkColor} />
             <span className="cp-lb">크기</span>
             <KStep value={quoteSize} onChange={setQuoteSize} min={6} max={40} step={1} suffix="pt" />
             <span className="cp-lb">폰트</span>
@@ -307,7 +307,7 @@ export function CharEditForm({ initial, onSave, onCancel, auMode, artMode, exist
           ))}
         </div>
         <button className="btn btn-ghost" style={addBtn}
-          onClick={() => setColors(l => [...l, { id: newId(), hex: '#888888', label: '' }])}>＋ ADD COLOR</button>
+          onClick={() => setColors(l => [...l, { id: newId(), hex: color, label: '' }])}>＋ ADD COLOR</button>
 
         {/* 기본 소개 본문 — 리치 에디터 */}
         <label className="k-label" style={{ margin: 0 }}>기본 정보 소개 본문</label>

@@ -331,12 +331,16 @@ function CharDetailInner() {
           {/* 한마디 — 이름 · 캐치프레이즈 · 한마디 · 탭 정보 순서 (사용자 요청) */}
           {eff.quote?.trim() && (
             <div className="profile-quote in-info" style={{
-              color: eff.quoteColor,
+              // 색을 따로 정하지 않으면 캐릭터 대표 테마색을 따라간다 (테마색을 바꾸면 같이 바뀐다)
+              color: eff.quoteColor ?? eff.color,
               fontFamily: familyOf(eff.quoteFontId) ?? 'inherit',
               fontWeight: 700,
               fontSize: eff.quoteSize ? `calc(${eff.quoteSize}px * var(--fs, 1))` : undefined,
-              ['--q-mark' as string]: eff.quoteMarkColor,
-            } as React.CSSProperties}>{eff.quote}</div>
+              ['--q-mark' as string]: eff.quoteMarkColor ?? eff.color,
+            } as React.CSSProperties}>
+              {/* 문구에 <br>을 쓰면 그 자리에서 줄이 바뀐다 */}
+              {eff.quote.split(/<br\s*\/?>/i).map((s: string, i: number) => <React.Fragment key={i}>{i > 0 && <br />}{s}</React.Fragment>)}
+            </div>
           )}
 
           {tab === 'basic' ? (

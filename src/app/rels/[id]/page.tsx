@@ -257,6 +257,12 @@ function EmptyCard({ isAdmin, onAdd }: { isAdmin: boolean; onAdd: () => void }) 
   );
 }
 
+// 한마디 문구 — <br>을 쓰면 그 자리에서 줄을 바꾼다 (자캐 한마디와 같은 방식)
+function quoteLines(q?: string): React.ReactNode {
+  if (!q) return q;
+  return q.split(/<br\s*\/?>/i).map((s, i) => <React.Fragment key={i}>{i > 0 && <br />}{s}</React.Fragment>);
+}
+
 function RelDetailInner() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -1014,7 +1020,7 @@ function RelDetailInner() {
             color: pairSlots[0].quoteColor ?? charOf(pairSlots[0].charId)?.color,
             ...quoteFontOf(pairSlots[0]),
             ['--q-mark' as string]: pairSlots[0].quoteMarkColor ?? charOf(pairSlots[0].charId)?.color,
-          } as React.CSSProperties}>{pairSlots[0].quote}</div>
+          } as React.CSSProperties}>{quoteLines(pairSlots[0].quote)}</div>
         )}
         {/* CP/NCP 뱃지 — 자관명 위 가운데 (v2.0 사용자 요청) · 색은 자관 수정에서 */}
         {auCpTag && (
@@ -1039,7 +1045,7 @@ function RelDetailInner() {
             color: pairSlots[1].quoteColor ?? charOf(pairSlots[1].charId)?.color,
             ...quoteFontOf(pairSlots[1]),
             ['--q-mark' as string]: pairSlots[1].quoteMarkColor ?? charOf(pairSlots[1].charId)?.color,
-          } as React.CSSProperties}>{pairSlots[1].quote}</div>
+          } as React.CSSProperties}>{quoteLines(pairSlots[1].quote)}</div>
         )}
       </div>
 
