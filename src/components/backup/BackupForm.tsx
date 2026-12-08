@@ -16,7 +16,7 @@ import { KInput, KSelect, KRadio, KCheck, KDate } from '@/components/ui/Kit';
 import { RichEditor } from '@/components/ui/RichEditor';
 import { DragList } from '@/components/ui/DragList';
 import { CropEditor, CropValue } from '@/components/ui/CropEditor';
-import { putBlob, useBlobUrl, isVideoRef, MAX_UPLOAD, oversizeMessage } from '@/lib/blobStore';
+import { putBlob, getBlob, useBlobUrl, isVideoRef, MAX_UPLOAD, oversizeMessage } from '@/lib/blobStore';
 import { isServerMode } from '@/lib/backend';
 import { useToast } from '@/components/ui/Toast';
 import { EditableDesc, PageTitle } from '@/components/ui/PageText';
@@ -55,6 +55,19 @@ export function BackupForm({ initial, kind = 'gallery' }: { initial: BackupPost 
   // 갤러리 글쓰기 권한 (v2.0 사용자 요청) — 아래 새 글 가드에서 확인
   const [menuSet, , menuLoaded] = useMenuSettings();
   const toast = useToast();
+  /** 썸네일 전용 이미지 내려받기 (사용자 요청) — 크롭 전 원본 그대로 */
+  const downloadOwnThumb = async () => {
+    if (!ownThumb) return;
+    const blob: Blob | null = ownThumb.file ?? (ownThumb.ref ? await getBlob(ownThumb.ref) : null);
+    if (!blob) { toast('썸네일 파일을 찾지 못했습니다'); return; }
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' } as Record<string, string>)[blob.type] ?? 'png';
+    const base = (ownThumb.file?.name ?? '').replace(/\.[^.]+$/, '') || `${title.replace(/[\\/:*?"<>|]+/g, '').trim() || 'thumbnail'}_thumbnail`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `${base}.${ext}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
   const [posts, setPosts] = useLocalList<BackupPost>(feed ? FEED_KEY : 'ohome.backup.v1', feed ? FEED_SEED : BACKUP_SEED);
   // 어느 갤러리에서 눌러 왔는지 (v2.0) — 새 글을 그 목록에 넣고, 끝나면 그 목록으로 돌아간다
   const sec = useSectionParam(kind);
@@ -293,6 +306,8 @@ export function BackupForm({ initial, kind = 'gallery' }: { initial: BackupPost 
                       <div className="pv" style={{ width: 64, aspectRatio: '4/3', borderRadius: 7, overflow: 'hidden', position: 'relative' }}><FilePreview f={ownThumb} /></div>
                       <button className="btn btn-ghost" style={{ padding: '5px 10px', fontSize: 10, whiteSpace: 'nowrap' }}
                         onClick={() => setCropFor(ownThumb)}>✂ 썸네일{ownThumb.crop ? ' ·지정됨' : ''}</button>
+                      <button className="btn btn-ghost" style={{ padding: '5px 10px', fontSize: 10, whiteSpace: 'nowrap' }}
+                        onClick={() => void downloadOwnThumb()}>↓ 다운로드</button>
                       <span className="fx" data-tip="썸네일 이미지 제거" onClick={() => setOwnThumb(null)}>✕</span>
                     </>
                   )}
