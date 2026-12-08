@@ -7,6 +7,7 @@
 //  · 삭제는 원래 버튼과 똑같이 확인창이 먼저 뜬다
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useImageDrop } from './ImageDrop';
 
 const RULES: Record<string, RegExp> = {
   KeyW: /^(?:[＋+✎]\s*)?(?:ADD|WRITE|NEW)\b|^(?:[＋+✎]\s*)?글쓰기$|^[＋+]\s*문서\s*추가$/i,
@@ -35,6 +36,7 @@ function visible(el: HTMLElement) {
 
 export function Shortcuts() {
   const router = useRouter();
+  useImageDrop();   // 이미지 끌어 넣기 — 사이트 전체 (사용자 요청)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // 마우스를 쓰는 PC·노트북에서만 (폰·태블릿은 제외)
