@@ -61,7 +61,7 @@ export const WIDGET_META: Record<WidgetType, { title: string; desc: string }> = 
   memoboard: { title: 'STICKY', desc: '스티커 메모 미니보드 — 클릭 시 메모장 (4.6)' },
   banners: { title: 'BANNER', desc: '배너 교환 — 친구 홈 배너 + 내 배너 코드 복사' },
   ddaycard: { title: 'D-DAY 카운트', desc: '이미지 타일 + 날짜·D-000 글자 — 달력 디데이와 연동 가능' },
-  clicker: { title: 'CLICKER', desc: '키캡 클리커 — 5×2 키캡 10개, 키보드를 누르면 눌리고 소리가 납니다' },
+  clicker: { title: 'CLICKER', desc: '키캡 클리커 — 가로·세로 칸 수를 고르는 키캡 (최대 20칸), 키보드를 누르면 눌리고 소리가 납니다' },
 };
 
 /** 같은 종류를 여러 개 추가할 수 있는 위젯 (v1.9 사용자 확정 — 나머지는 하나만) */
@@ -328,22 +328,40 @@ export function useMainStore(): MainCtx {
 /* ---------- 이미지 위젯 슬라이드 (v2.0) ---------- */
 
 /* ---------- 키캡 클리커 위젯 (settings) ---------- */
-export const CLICKER_COLS = 5, CLICKER_ROWS = 2, CLICKER_N = CLICKER_COLS * CLICKER_ROWS;
-/** 기본 키 — 숫자 1 2 3 4 5 / 6 7 8 9 0 (오른쪽 숫자 패드의 같은 숫자도 똑같이 반응) */
-export const CLICKER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
-/** 눌린 키 이름 — 숫자 패드는 NumLock이 꺼져 있어도(key가 End·ArrowDown 등으로 옴) code로 숫자를 알아낸다 */
+/** 칸 수 — 가로·세로는 위젯 설정에서 고르고, 가로×세로 합계는 최대 CLICKER_MAX칸 */
+export const CLICKER_MAX = 20, CLICKER_DEF_COLS = 6, CLICKER_DEF_ROWS = 2;
+export function clickerGrid(settings: Record<string, unknown>): { cols: number; rows: number; n: number } {
+  const num = (v: unknown, d: number) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= 1 ? x : d; };
+  const cols = Math.min(CLICKER_MAX, num(settings.cols, CLICKER_DEF_COLS));
+  const rows = Math.max(1, Math.min(num(settings.rows, CLICKER_DEF_ROWS), Math.floor(CLICKER_MAX / cols)));
+  return { cols, rows, n: cols * rows };
+}
+/** 기본 키 — 앞 10칸은 윗줄 숫자 1 2 3 4 5 6 7 8 9 0, 다음 10칸은 오른쪽 숫자 패드 1~0 (키 이름 num1 … num0) */
+export const CLICKER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'num1', 'num2', 'num3', 'num4', 'num5', 'num6', 'num7', 'num8', 'num9', 'num0'];
+/** 눌린 키 이름 — 숫자 패드는 NumLock이 꺼져 있어도(key가 End·ArrowDown 등으로 옴) code로 숫자를 알아낸다.
+    윗줄 숫자는 '1', 숫자 패드는 'num1'로 서로 구분한다 */
 export function clickerKeyOf(e: { key: string; code: string }): string {
   const m = /^Numpad(\d)$/.exec(e.code);
-  return m ? m[1] : e.key.toLowerCase();
+  return m ? `num${m[1]}` : e.key.toLowerCase();
+}
+/** 화면에 보이는 키 이름 — num1 → NUM 1 */
+export function clickerKeyLabel(k: string): string {
+  if (k === ' ') return 'Space';
+  const m = /^num(\d)$/.exec(k);
+  return m ? `NUM ${m[1]}` : k.toUpperCase();
 }
 export interface ClickerSlot { imgId?: string; key: string }
-/** 저장된 칸 10개를 읽는다 — 모자라거나 비어 있으면 기본 키로 채운다 */
-export function clickerSlots(settings: Record<string, unknown>): ClickerSlot[] {
+/** 저장된 칸을 CLICKER_MAX칸까지 읽는다 — 모자라거나 비어 있으면 기본 키로 채운다 (칸 수를 줄였다 늘려도 이미지가 남도록 전부 돌려준다) */
+export function clickerAllSlots(settings: Record<string, unknown>): ClickerSlot[] {
   const list = (settings.slots as ClickerSlot[] | undefined) ?? [];
-  return Array.from({ length: CLICKER_N }, (_, i) => ({
+  return Array.from({ length: CLICKER_MAX }, (_, i) => ({
     imgId: list[i]?.imgId || undefined,
     key: (list[i]?.key || CLICKER_KEYS[i]).toLowerCase(),
   }));
+}
+/** 지금 보이는 칸들 (가로×세로) */
+export function clickerSlots(settings: Record<string, unknown>): ClickerSlot[] {
+  return clickerAllSlots(settings).slice(0, clickerGrid(settings).n);
 }
 
 /** 위젯 최소 크기 — 이미지형(장식 이미지·디데이 카운트)은 200×40 같은 얇은 띠도 되도록 작게, 패널형은 기존 그대로 */

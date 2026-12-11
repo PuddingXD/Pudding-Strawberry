@@ -2,7 +2,7 @@
 // 메인 위젯 렌더러 (4.0) — DIARY/LATEST/UPCOMING 등은 해당 기능(2·3차) 전까지 데모 데이터
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { WidgetConf, useMainStore, WIDGET_META, decoSlides, ddayListItems, ddayKey, ddayGroup, DDAY_EL_SIZE, type DdayCardSettings, type DdayEl, type DdayPos, clickerSlots, clickerKeyOf, CLICKER_COLS, CLICKER_N } from '@/lib/mainStore';
+import { WidgetConf, useMainStore, WIDGET_META, decoSlides, ddayListItems, ddayKey, ddayGroup, DDAY_EL_SIZE, type DdayCardSettings, type DdayEl, type DdayPos, clickerSlots, clickerGrid, clickerKeyOf, clickerKeyLabel, CLICKER_MAX } from '@/lib/mainStore';
 import { useAuth } from '@/lib/auth';
 import { boardEntries, useMenuSettings, buildMenu, canViewHref } from '@/lib/menuStore';
 import { sectionHref, MAIN_SEC, useSections, sectionMenuEntries } from '@/lib/sectionStore';
@@ -725,7 +725,7 @@ export function BannersWidget({ conf }: { conf: WidgetConf }) {
 
 
 /* ---------- 키캡 클리커 (티스토리 클리커 위젯 이식) ----------
-   5×2 키캡 이미지. 홈이 열려 있을 때 지정한 키를 누르면(또는 키캡을 누르면) 그 칸이 눌리고 소리가 난다.
+   가로×세로(설정에서 고름, 최대 20칸) 키캡 이미지. 홈이 열려 있을 때 지정한 키를 누르면(또는 키캡을 누르면) 그 칸이 눌리고 소리가 난다.
    소리는 내장 클릭음(합성)이 기본, 설정에 주소를 넣으면 그 파일들 중 무작위. 음량은 이 브라우저에 기억. */
 const CLK_VOL = 'ohome-clicker-vol';
 let clkCtx: AudioContext | null = null;
@@ -775,13 +775,14 @@ export function ClickerWidget({ conf }: { conf: WidgetConf }) {
   const { editOn } = useMainStore();
   const [open, setOpen] = useState(false);
   const slots = clickerSlots(conf.settings);
+  const { cols } = clickerGrid(conf.settings);
   const title = (conf.settings.title as string | undefined) ?? 'CLICKER.exe';
   const tabColor = (conf.settings.tabColor as string | undefined) ?? '#525252';
   const tabText = (conf.settings.tabText as string | undefined) ?? '#ffffff';
   const bg = (conf.settings.bg as string | undefined) ?? 'var(--wg-bg)';   // 안 정하면 다른 위젯과 같은 배경
   const sounds = ((conf.settings.sounds as string | undefined) ?? '').split('\n').map(s => s.trim()).filter(s => /^https?:\/\//.test(s));
   const [vol, setVol] = useState(0.5);
-  const [down, setDown] = useState<boolean[]>(() => Array(CLICKER_N).fill(false));
+  const [down, setDown] = useState<boolean[]>(() => Array(CLICKER_MAX).fill(false));
   const [hint, setHint] = useState(true);
   const timers = useRef<(ReturnType<typeof setTimeout> | null)[]>([]);
   const lastSnd = useRef(-1);
@@ -826,7 +827,7 @@ export function ClickerWidget({ conf }: { conf: WidgetConf }) {
   }, []);
 
   const showInfo = conf.settings.showInfo !== false;
-  const keysText = slots.map(s => s.key.toUpperCase()).join(' ');
+  const keysText = slots.map(s => clickerKeyLabel(s.key)).join(' ');
   return (
     <div style={{
       position: 'relative', width: '100%', height: '100%', minHeight: 110, display: 'flex', flexDirection: 'column',
@@ -843,7 +844,7 @@ export function ClickerWidget({ conf }: { conf: WidgetConf }) {
       </div>
       <div style={{
         flex: 1, minHeight: 0, padding: '10px 12px 6px', display: 'grid', gap: 4,
-        gridTemplateColumns: `repeat(${CLICKER_COLS}, 1fr)`, gridAutoRows: '1fr',
+        gridTemplateColumns: `repeat(${cols}, 1fr)`, gridAutoRows: '1fr',
       }}>
         {slots.map((s, i) => (
           <ClickerKeycap key={i} imgId={s.imgId} label={s.key} down={down[i]} onPress={() => { if (!editOn) press(i); }} />
@@ -855,7 +856,7 @@ export function ClickerWidget({ conf }: { conf: WidgetConf }) {
         </div>
       )}
       <div onClick={e => e.stopPropagation()}>
-        <Modal open={open} onClose={() => setOpen(false)} title="키캡 클리커" desc="5×2 키캡 이미지와 키·색·소리 설정">
+        <Modal open={open} onClose={() => setOpen(false)} title="키캡 클리커" desc="키캡 칸 수·이미지와 키·색·소리 설정">
           {open && <ClickerEditor conf={conf} onClose={() => setOpen(false)} />}
         </Modal>
       </div>
