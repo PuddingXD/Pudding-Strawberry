@@ -2,7 +2,7 @@
 // 위젯 설정 공용 에디터 (5장 「위젯」 카테고리 · 메인 위젯 관리 모달 공유)
 // 같은 mainStore를 갱신하므로 메인에서 바꾸든 환경설정에서 바꾸든 즉시 서로 반영됨
 import React, { useEffect, useState } from 'react';
-import { WidgetConf, useMainStore, decoSlides, ddayListItems, ddayKey, ddayElPos, ddayGroup, DDAY_EL_LABEL, DDAY_EL_SIZE, DDAY_POS_LABEL, type DdayCardSettings, type DdayEl, type DdayPos, DecoSlide, clickerAllSlots, clickerGrid, clickerKeyOf, clickerKeyLabel, ClickerSlot, CLICKER_MAX } from '@/lib/mainStore';
+import { WidgetConf, useMainStore, decoSlides, ddayListItems, ddayKey, ddayElPos, ddayGroup, DDAY_EL_LABEL, DDAY_EL_SIZE, DDAY_POS_LABEL, type DdayCardSettings, type DdayEl, type DdayPos, DecoSlide, clickerAllSlots, clickerRaw, clickerGrid, clickerKeyOf, clickerKeyLabel, ClickerSlot, CLICKER_MAX } from '@/lib/mainStore';
 import { KInput, KTextarea, KCheck, KStep, KDate } from '@/components/ui/Kit';
 import { DragList } from '@/components/ui/DragList';
 import { CropEditor, CropValue, CropImg, CroppedBlobImg } from '@/components/ui/CropEditor';
@@ -734,7 +734,9 @@ function KeyCapture({ value, onChange }: { value: string; onChange: (k: string) 
 export function ClickerEditor({ conf, onClose }: { conf: WidgetConf; onClose?: () => void }) {
   const { updateWidget } = useMainStore();
   const toast = useToast();
-  const all = clickerAllSlots(conf.settings);   // 칸 수를 줄여도 가려진 칸의 이미지·키는 그대로 남긴다
+  // 칸 수를 줄여도 가려진 칸의 이미지·키는 그대로 남긴다. 저장은 원본(raw) 기준 — 안 건드린 칸의 키는 비워 두어 기본 키가 칸 수에 맞게 따라가게 한다
+  const rawFull = () => Array.from({ length: CLICKER_MAX }, (_, j) => ({ ...(clickerRaw(conf.settings)[j] ?? {}) }));
+  const all = clickerAllSlots(conf.settings);
   const { cols, rows, n } = clickerGrid(conf.settings);
   const slots = all.slice(0, n);
   const [pick, setPick] = useState<number | null>(null);   // 이미지 올릴 칸
@@ -742,7 +744,7 @@ export function ClickerEditor({ conf, onClose }: { conf: WidgetConf; onClose?: (
   const set = (patch: Record<string, unknown>) =>
     updateWidget(conf.id, { settings: { ...conf.settings, ...patch } }, { persist: true });
   const setSlot = (i: number, p: Partial<ClickerSlot>) =>
-    set({ slots: all.map((s, j) => (j === i ? { ...s, ...p } : s)) });
+    set({ slots: rawFull().map((s, j) => (j === i ? { ...s, ...p } : s)) });
   // 가로를 바꾸면 합계가 20을 넘지 않도록 세로를 줄이고, 세로를 바꿀 때도 마찬가지
   const setCols = (v: number) => set({ cols: v, rows: Math.min(rows, Math.floor(CLICKER_MAX / v)) });
   const setRows = (v: number) => set({ rows: v, cols: Math.min(cols, Math.floor(CLICKER_MAX / v)) });
@@ -773,7 +775,7 @@ export function ClickerEditor({ conf, onClose }: { conf: WidgetConf; onClose?: (
           // 여러 장을 한 번에 고르면 고른 칸부터 차례로 채운다
           const start = pick ?? Math.max(0, slots.findIndex(s => !s.imgId));
           setPick(null);
-          const next = all.map(s => ({ ...s }));
+          const next = rawFull();
           for (let k = 0; k < files.length && start + k < n; k++) next[start + k].imgId = await putBlob(files[k]);
           set({ slots: next });
           toast(files.length > 1 ? `이미지 ${Math.min(files.length, n - start)}장이 칸에 채워졌습니다` : '이미지가 저장되었습니다');
@@ -819,11 +821,13 @@ export function ClickerEditor({ conf, onClose }: { conf: WidgetConf; onClose?: (
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <button className="btn btn-ghost" style={{ padding: '4px 10px', fontSize: 10.5 }}
           onClick={() => set({ slots: undefined })}>키·이미지 초기화</button>
+        <button className="btn btn-ghost" style={{ padding: '4px 10px', fontSize: 10.5 }}
+          onClick={() => set({ slots: rawFull().map(s => ({ imgId: s.imgId })) })}>키만 기본 순서로</button>
         {onClose && <button className="btn btn-ghost" style={{ marginLeft: 'auto' }} onClick={onClose}>CLOSE</button>}
       </div>
       <p className="hint" style={{ margin: 0 }}>
         키보드가 있는 PC에서만 키로 눌립니다 (홈 화면이 열려 있을 때). 폰에서는 기본으로 숨겨 두었고, 설정 &gt; 위젯 &gt; 모바일 표시를 켜면 키캡을 눌러서 소리를 낼 수 있습니다.
-        윗줄 숫자(1~0)와 오른쪽 숫자 패드(NUM 1~0)는 서로 다른 키로 구분됩니다 — 기본값은 앞 10칸이 윗줄 숫자, 그다음 10칸이 숫자 패드입니다. 이미 있는 단축키(W·E·X·A·D)와 겹치는 키는 피하는 편이 좋습니다
+        윗줄 숫자(1~0)와 오른쪽 숫자 패드(NUM 1~0)는 서로 다른 키로 구분됩니다 — 기본 키는 위아래로 이어집니다 (첫 줄 1 → 아래 2 → 옆 칸 첫 줄 3 → 아래 4 …, 윗줄 숫자 10개 다음이 숫자 패드). 이미 있는 단축키(W·E·X·A·D)와 겹치는 키는 피하는 편이 좋습니다
       </p>
     </div>
   );

@@ -336,7 +336,7 @@ export function clickerGrid(settings: Record<string, unknown>): { cols: number; 
   const rows = Math.max(1, Math.min(num(settings.rows, CLICKER_DEF_ROWS), Math.floor(CLICKER_MAX / cols)));
   return { cols, rows, n: cols * rows };
 }
-/** 기본 키 — 앞 10칸은 윗줄 숫자 1 2 3 4 5 6 7 8 9 0, 다음 10칸은 오른쪽 숫자 패드 1~0 (키 이름 num1 … num0) */
+/** 기본 키 순서 — 윗줄 숫자 1 2 3 4 5 6 7 8 9 0 다음에 오른쪽 숫자 패드 1~0 (키 이름 num1 … num0) */
 export const CLICKER_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'num1', 'num2', 'num3', 'num4', 'num5', 'num6', 'num7', 'num8', 'num9', 'num0'];
 /** 눌린 키 이름 — 숫자 패드는 NumLock이 꺼져 있어도(key가 End·ArrowDown 등으로 옴) code로 숫자를 알아낸다.
     윗줄 숫자는 '1', 숫자 패드는 'num1'로 서로 구분한다 */
@@ -351,12 +351,25 @@ export function clickerKeyLabel(k: string): string {
   return m ? `NUM ${m[1]}` : k.toUpperCase();
 }
 export interface ClickerSlot { imgId?: string; key: string }
-/** 저장된 칸을 CLICKER_MAX칸까지 읽는다 — 모자라거나 비어 있으면 기본 키로 채운다 (칸 수를 줄였다 늘려도 이미지가 남도록 전부 돌려준다) */
+/** 기본 키 — 위아래가 이어지게 세로로 센다 (첫 줄이 1이면 그 아래 칸이 2, 다음 칸 첫 줄이 3, 그 아래가 4 …) */
+export function clickerDefaultKey(i: number, cols: number, rows: number): string {
+  const idx = (i % cols) * rows + Math.floor(i / cols);
+  return CLICKER_KEYS[idx] ?? CLICKER_KEYS[i] ?? '';
+}
+/** 저장된 칸 원본 — 키를 건드리지 않은 칸은 key가 비어 있다.
+    예전 방식(가로로 1 2 3 4 5 / 6 7 8 9 0)의 기본 키가 그대로 저장돼 있으면 안 바꾼 것으로 보고 키를 비운다 */
+export function clickerRaw(settings: Record<string, unknown>): { imgId?: string; key?: string }[] {
+  const list = ((settings.slots as { imgId?: string; key?: string }[] | undefined) ?? []).map(s => ({ imgId: s?.imgId || undefined, key: s?.key ? s.key.toLowerCase() : undefined }));
+  const untouched = list.every((s, i) => !s.key || s.key === CLICKER_KEYS[i]);
+  return untouched ? list.map(s => ({ imgId: s.imgId })) : list;
+}
+/** 저장된 칸을 CLICKER_MAX칸까지 읽는다 — 키가 비어 있으면 위아래 순서의 기본 키 (칸 수를 줄였다 늘려도 이미지가 남도록 전부 돌려준다) */
 export function clickerAllSlots(settings: Record<string, unknown>): ClickerSlot[] {
-  const list = (settings.slots as ClickerSlot[] | undefined) ?? [];
+  const raw = clickerRaw(settings);
+  const { cols, rows, n } = clickerGrid(settings);
   return Array.from({ length: CLICKER_MAX }, (_, i) => ({
-    imgId: list[i]?.imgId || undefined,
-    key: (list[i]?.key || CLICKER_KEYS[i]).toLowerCase(),
+    imgId: raw[i]?.imgId || undefined,
+    key: raw[i]?.key || (i < n ? clickerDefaultKey(i, cols, rows) : CLICKER_KEYS[i]),
   }));
 }
 /** 지금 보이는 칸들 (가로×세로) */
