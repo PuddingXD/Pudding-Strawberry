@@ -92,6 +92,19 @@ export function BannerWidget({ conf }: { conf: WidgetConf }) {
         <b style={s.capColor || capColor ? { color: s.capColor || capColor } : undefined}>{s.cap}</b>
         <span style={s.subColor || subColor ? { color: s.subColor || subColor } : undefined}>{s.sub}</span>
       </div>
+      {/* 좌·우 중앙 화살표 — 누르면 바로 이전/다음 슬라이드 (사용자 요청). 배너에 마우스를 올렸을 때만 보인다 */}
+      {slides.length > 1 && !editOn && (['prev', 'next'] as const).map(dir => (
+        <button key={dir} className="hv-actions" aria-label={dir === 'prev' ? '이전 슬라이드' : '다음 슬라이드'}
+          style={{
+            position: 'absolute', top: '50%', [dir === 'prev' ? 'left' : 'right']: 10, transform: 'translateY(-50%)', zIndex: 4,
+            width: 34, height: 44, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'none', border: 'none', color: '#fff', fontSize: 34, lineHeight: 1,
+            textShadow: '0 0 4px rgba(0,0,0,.55), 0 1px 2px rgba(0,0,0,.5)',
+          }}
+          onClick={e => { e.stopPropagation(); setCur(c => (c + (dir === 'prev' ? -1 : 1) + slides.length) % slides.length); }}>
+          {dir === 'prev' ? '‹' : '›'}
+        </button>
+      ))}
       <div className="dots" onClick={e => e.stopPropagation()}>
         {slides.map((sl, i) => (
           <i key={sl.id} className={i === Math.min(cur, slides.length - 1) ? 'on' : ''} onClick={() => setCur(i)} />
